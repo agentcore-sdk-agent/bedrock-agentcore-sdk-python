@@ -1,0 +1,2189 @@
+{
+ "suite": "client",
+ "vectors": [
+  {
+   "why": "SESSION evaluator; log group derived from agentId",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "sess-1",
+    "agentId": "my-agent"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "sess-1"
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.Helpfulness",
+      "targets": "SESSION"
+     }
+    ]
+   },
+   "id": "C01"
+  },
+  {
+   "why": "explicit logGroupName, no agentId",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "sess-1",
+    "logGroupName": "/custom/lg"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/custom/lg",
+     "sessionId": "sess-1"
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.Helpfulness",
+      "targets": "SESSION"
+     }
+    ]
+   },
+   "id": "C02"
+  },
+  {
+   "why": "neither agentId nor logGroupName -> InvalidArgument, no calls",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "x"
+    ],
+    "sessionId": "s"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {},
+   "expect": {
+    "error": "InvalidArgument",
+    "calls": []
+   },
+   "id": "C03"
+  },
+  {
+   "why": "no spans collected -> [] and no API calls at all",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent"
+   },
+   "collectedSpans": [],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s"
+    },
+    "calls": [],
+    "result": []
+   },
+   "id": "C04"
+  },
+  {
+   "why": "TRACE: 12 unique traces (first-appearance order, duplicates dropped) -> batches of 10 + 2 (V-10)",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Correctness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "x00",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "x01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "x02",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000004",
+     "spanId": "x03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000005",
+     "spanId": "x04",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000006",
+     "spanId": "x05",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000007",
+     "spanId": "x06",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000008",
+     "spanId": "x07",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000009",
+     "spanId": "x08",
+     "attributes": {}
+    },
+    {
+     "traceId": "0000000000000000000000000000000a",
+     "spanId": "x09",
+     "attributes": {}
+    },
+    {
+     "traceId": "0000000000000000000000000000000b",
+     "spanId": "x10",
+     "attributes": {}
+    },
+    {
+     "traceId": "0000000000000000000000000000000c",
+     "spanId": "x11",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "dup",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Correctness": "TRACE"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s"
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Correctness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Correctness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "x00",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "x01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "x02",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000004",
+          "spanId": "x03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000005",
+          "spanId": "x04",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000006",
+          "spanId": "x05",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000007",
+          "spanId": "x06",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000008",
+          "spanId": "x07",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000009",
+          "spanId": "x08",
+          "attributes": {}
+         },
+         {
+          "traceId": "0000000000000000000000000000000a",
+          "spanId": "x09",
+          "attributes": {}
+         },
+         {
+          "traceId": "0000000000000000000000000000000b",
+          "spanId": "x10",
+          "attributes": {}
+         },
+         {
+          "traceId": "0000000000000000000000000000000c",
+          "spanId": "x11",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "dup",
+          "attributes": {}
+         }
+        ]
+       },
+       "evaluationTarget": {
+        "traceIds": [
+         "00000000000000000000000000000001",
+         "00000000000000000000000000000002",
+         "00000000000000000000000000000003",
+         "00000000000000000000000000000004",
+         "00000000000000000000000000000005",
+         "00000000000000000000000000000006",
+         "00000000000000000000000000000007",
+         "00000000000000000000000000000008",
+         "00000000000000000000000000000009",
+         "0000000000000000000000000000000a"
+        ]
+       }
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Correctness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "x00",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "x01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "x02",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000004",
+          "spanId": "x03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000005",
+          "spanId": "x04",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000006",
+          "spanId": "x05",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000007",
+          "spanId": "x06",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000008",
+          "spanId": "x07",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000009",
+          "spanId": "x08",
+          "attributes": {}
+         },
+         {
+          "traceId": "0000000000000000000000000000000a",
+          "spanId": "x09",
+          "attributes": {}
+         },
+         {
+          "traceId": "0000000000000000000000000000000b",
+          "spanId": "x10",
+          "attributes": {}
+         },
+         {
+          "traceId": "0000000000000000000000000000000c",
+          "spanId": "x11",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "dup",
+          "attributes": {}
+         }
+        ]
+       },
+       "evaluationTarget": {
+        "traceIds": [
+         "0000000000000000000000000000000b",
+         "0000000000000000000000000000000c"
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.Correctness",
+      "targets": [
+       "00000000000000000000000000000001",
+       "00000000000000000000000000000002",
+       "00000000000000000000000000000003",
+       "00000000000000000000000000000004",
+       "00000000000000000000000000000005",
+       "00000000000000000000000000000006",
+       "00000000000000000000000000000007",
+       "00000000000000000000000000000008",
+       "00000000000000000000000000000009",
+       "0000000000000000000000000000000a"
+      ]
+     },
+     {
+      "evaluatorId": "Builtin.Correctness",
+      "targets": [
+       "0000000000000000000000000000000b",
+       "0000000000000000000000000000000c"
+      ]
+     }
+    ]
+   },
+   "id": "C05"
+  },
+  {
+   "why": "TRACE with traceId targets only that trace",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Correctness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent",
+    "traceId": "00000000000000000000000000000002"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Correctness": "TRACE"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s"
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Correctness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Correctness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       },
+       "evaluationTarget": {
+        "traceIds": [
+         "00000000000000000000000000000002"
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.Correctness",
+      "targets": [
+       "00000000000000000000000000000002"
+      ]
+     }
+    ]
+   },
+   "id": "C06"
+  },
+  {
+   "why": "TOOL_CALL: three tool conventions, empty spanId skipped, 11 ids -> 10 + 1",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.ToolSelection"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "t00",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "t01",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "t02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "t03",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "t04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "t05",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "t06",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "t07",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "oi1",
+     "attributes": {
+      "openinference.span.kind": "TOOL"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "tl1",
+     "attributes": {
+      "traceloop.span.kind": "tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "t99",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "notool",
+     "attributes": {
+      "gen_ai.operation.name": "chat"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "noattrs"
+    }
+   ],
+   "levels": {
+    "Builtin.ToolSelection": "TOOL_CALL"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s"
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.ToolSelection"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.ToolSelection",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "t00",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "t01",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "t02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "t03",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "t04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "t05",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "t06",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "t07",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "oi1",
+          "attributes": {
+           "openinference.span.kind": "TOOL"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "tl1",
+          "attributes": {
+           "traceloop.span.kind": "tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "t99",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "notool",
+          "attributes": {
+           "gen_ai.operation.name": "chat"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "noattrs"
+         }
+        ]
+       },
+       "evaluationTarget": {
+        "spanIds": [
+         "t00",
+         "t01",
+         "t02",
+         "t03",
+         "t04",
+         "t05",
+         "t06",
+         "t07",
+         "oi1",
+         "tl1"
+        ]
+       }
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.ToolSelection",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "t00",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "t01",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "t02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "t03",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "t04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "t05",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "t06",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "t07",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "oi1",
+          "attributes": {
+           "openinference.span.kind": "TOOL"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "tl1",
+          "attributes": {
+           "traceloop.span.kind": "tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "t99",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "notool",
+          "attributes": {
+           "gen_ai.operation.name": "chat"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "noattrs"
+         }
+        ]
+       },
+       "evaluationTarget": {
+        "spanIds": [
+         "t99"
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.ToolSelection",
+      "targets": [
+       "t00",
+       "t01",
+       "t02",
+       "t03",
+       "t04",
+       "t05",
+       "t06",
+       "t07",
+       "oi1",
+       "tl1"
+      ]
+     },
+     {
+      "evaluatorId": "Builtin.ToolSelection",
+      "targets": [
+       "t99"
+      ]
+     }
+    ]
+   },
+   "id": "C07"
+  },
+  {
+   "why": "TOOL_CALL with traceId keeps only that trace's tool spans",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.ToolSelection"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent",
+    "traceId": "00000000000000000000000000000002"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.ToolSelection": "TOOL_CALL"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s"
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.ToolSelection"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.ToolSelection",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       },
+       "evaluationTarget": {
+        "spanIds": [
+         "s04"
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.ToolSelection",
+      "targets": [
+       "s04"
+      ]
+     }
+    ]
+   },
+   "id": "C08"
+  },
+  {
+   "why": "TOOL_CALL with no tool spans -> evaluator skipped",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.ToolSelection"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "a",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "b",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.ToolSelection": "TOOL_CALL"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s"
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.ToolSelection"
+      }
+     }
+    ],
+    "result": []
+   },
+   "id": "C09"
+  },
+  {
+   "why": "same evaluator twice -> one level lookup (cache), two evaluations",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s"
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.Helpfulness",
+      "targets": "SESSION"
+     },
+     {
+      "evaluatorId": "Builtin.Helpfulness",
+      "targets": "SESSION"
+     }
+    ]
+   },
+   "id": "C10"
+  },
+  {
+   "why": "reference inputs: assertions + trajectory (session) and string response -> last trace (V-14)",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent",
+    "referenceInputs": {
+     "assertions": [
+      "uses the weather tool"
+     ],
+     "expectedTrajectory": [
+      "get_weather"
+     ],
+     "expectedResponse": "Sunny"
+    }
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s"
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       },
+       "evaluationReferenceInputs": [
+        {
+         "context": {
+          "spanContext": {
+           "sessionId": "s"
+          }
+         },
+         "assertions": [
+          {
+           "text": "uses the weather tool"
+          }
+         ],
+         "expectedTrajectory": {
+          "toolNames": [
+           "get_weather"
+          ]
+         }
+        },
+        {
+         "context": {
+          "spanContext": {
+           "sessionId": "s",
+           "traceId": "00000000000000000000000000000003"
+          }
+         },
+         "expectedResponse": {
+          "text": "Sunny"
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.Helpfulness",
+      "targets": "SESSION"
+     }
+    ]
+   },
+   "id": "C11"
+  },
+  {
+   "why": "string expectedResponse + traceId -> targets traceId",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent",
+    "traceId": "00000000000000000000000000000001",
+    "referenceInputs": {
+     "expectedResponse": "Sunny"
+    }
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s"
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       },
+       "evaluationReferenceInputs": [
+        {
+         "context": {
+          "spanContext": {
+           "sessionId": "s",
+           "traceId": "00000000000000000000000000000001"
+          }
+         },
+         "expectedResponse": {
+          "text": "Sunny"
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.Helpfulness",
+      "targets": "SESSION"
+     }
+    ]
+   },
+   "id": "C12"
+  },
+  {
+   "why": "dict expectedResponse -> one entry per trace in dict order",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent",
+    "referenceInputs": {
+     "expectedResponse": {
+      "00000000000000000000000000000002": "B",
+      "00000000000000000000000000000001": "A"
+     }
+    }
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s"
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       },
+       "evaluationReferenceInputs": [
+        {
+         "context": {
+          "spanContext": {
+           "sessionId": "s",
+           "traceId": "00000000000000000000000000000002"
+          }
+         },
+         "expectedResponse": {
+          "text": "B"
+         }
+        },
+        {
+         "context": {
+          "spanContext": {
+           "sessionId": "s",
+           "traceId": "00000000000000000000000000000001"
+          }
+         },
+         "expectedResponse": {
+          "text": "A"
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.Helpfulness",
+      "targets": "SESSION"
+     }
+    ]
+   },
+   "id": "C13"
+  },
+  {
+   "why": "string expectedResponse but no trace ids -> no evaluationReferenceInputs key",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent",
+    "referenceInputs": {
+     "expectedResponse": "Sunny"
+    }
+   },
+   "collectedSpans": [
+    {
+     "spanId": "a",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s"
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "spanId": "a",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.Helpfulness",
+      "targets": "SESSION"
+     }
+    ]
+   },
+   "id": "C14"
+  },
+  {
+   "why": "level lookup fails -> error, no silent SESSION fallback (V-11; current client falls back)",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "arn:aws:bedrock-agentcore:us-west-2:123456789012:evaluator/custom-1"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "arn:aws:bedrock-agentcore:us-west-2:123456789012:evaluator/custom-1": {
+     "error": "ThrottlingException"
+    }
+   },
+   "expect": {
+    "error": "ServiceError:ThrottlingException",
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "arn:aws:bedrock-agentcore:us-west-2:123456789012:evaluator/custom-1"
+      }
+     }
+    ]
+   },
+   "id": "C15"
+  },
+  {
+   "why": "unknown level -> InvalidLevel",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Weird"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Weird": "AGENT"
+   },
+   "expect": {
+    "error": "InvalidLevel",
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Weird"
+      }
+     }
+    ]
+   },
+   "id": "C16"
+  },
+  {
+   "why": "Evaluate service error propagates from client.run (V-15)",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "evaluateErrors": {
+    "0": "ThrottlingException"
+   },
+   "expect": {
+    "error": "ServiceError:ThrottlingException",
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "id": "C17"
+  },
+  {
+   "why": "response without evaluationResults counts as no results",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "evaluateMode": "empty",
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s"
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "result": []
+   },
+   "id": "C18"
+  },
+  {
+   "why": "allow-listed pass-through reaches ListDatasetGenerations (V-23)",
+   "method": "passthrough",
+   "op": "ListDatasetGenerations",
+   "args": {
+    "maxResults": 5
+   },
+   "responses": {
+    "ListDatasetGenerations": [
+     {
+      "datasetGenerations": []
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "ListDatasetGenerations",
+      "params": {
+       "maxResults": 5
+      }
+     }
+    ],
+    "result": {
+     "datasetGenerations": []
+    }
+   },
+   "id": "C19"
+  },
+  {
+   "why": "operations outside the allow-list are rejected (InvokeAgentRuntime)",
+   "method": "passthrough",
+   "op": "InvokeAgentRuntime",
+   "args": {
+    "agentRuntimeArn": "arn"
+   },
+   "responses": {},
+   "expect": {
+    "calls": [],
+    "error": "InvalidArgument"
+   },
+   "id": "C20"
+  }
+ ]
+}

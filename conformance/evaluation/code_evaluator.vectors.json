@@ -1,0 +1,441 @@
+{
+ "suite": "code_evaluator",
+ "vectors": [
+  {
+   "why": "minimal SESSION event -> defaults",
+   "event": {
+    "evaluationLevel": "SESSION",
+    "evaluationInput": {
+     "sessionSpans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ]
+    }
+   },
+   "returns": {
+    "output": {
+     "value": 1.0,
+     "label": "Pass"
+    }
+   },
+   "expect": {
+    "input": {
+     "evaluation_level": "SESSION",
+     "session_spans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ],
+     "target_trace_id": null,
+     "target_span_id": null,
+     "schema_version": "1.0",
+     "evaluator_id": null,
+     "evaluator_name": null,
+     "reference_inputs": []
+    },
+    "response": {
+     "value": 1.0,
+     "label": "Pass"
+    }
+   },
+   "id": "E01"
+  },
+  {
+   "why": "TRACE event: first traceId becomes target_trace_id",
+   "event": {
+    "evaluationLevel": "TRACE",
+    "evaluationInput": {
+     "sessionSpans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ]
+    },
+    "evaluationTarget": {
+     "traceIds": [
+      "00000000000000000000000000000001",
+      "00000000000000000000000000000002"
+     ]
+    },
+    "evaluatorId": "ev-1",
+    "evaluatorName": "tone"
+   },
+   "returns": {
+    "output": {
+     "value": 0.5,
+     "label": "Partial",
+     "explanation": "meh"
+    }
+   },
+   "expect": {
+    "input": {
+     "evaluation_level": "TRACE",
+     "session_spans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ],
+     "target_trace_id": "00000000000000000000000000000001",
+     "target_span_id": null,
+     "schema_version": "1.0",
+     "evaluator_id": "ev-1",
+     "evaluator_name": "tone",
+     "reference_inputs": []
+    },
+    "response": {
+     "value": 0.5,
+     "label": "Partial",
+     "explanation": "meh"
+    }
+   },
+   "id": "E02"
+  },
+  {
+   "why": "TOOL_CALL event: first spanId becomes target_span_id",
+   "event": {
+    "evaluationLevel": "TOOL_CALL",
+    "evaluationInput": {
+     "sessionSpans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ]
+    },
+    "evaluationTarget": {
+     "spanIds": [
+      "s1",
+      "s2"
+     ]
+    }
+   },
+   "returns": {
+    "output": {
+     "label": "Fail"
+    }
+   },
+   "expect": {
+    "input": {
+     "evaluation_level": "TOOL_CALL",
+     "session_spans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ],
+     "target_trace_id": null,
+     "target_span_id": "s1",
+     "schema_version": "1.0",
+     "evaluator_id": null,
+     "evaluator_name": null,
+     "reference_inputs": []
+    },
+    "response": {
+     "label": "Fail"
+    }
+   },
+   "id": "E03"
+  },
+  {
+   "why": "reference inputs: camelCase aliases parsed, unknown keys preserved",
+   "event": {
+    "evaluationLevel": "SESSION",
+    "evaluationInput": {
+     "sessionSpans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ]
+    },
+    "schemaVersion": "2.0",
+    "evaluationReferenceInputs": [
+     {
+      "context": {
+       "spanContext": {
+        "sessionId": "s"
+       }
+      },
+      "expectedResponse": {
+       "text": "Sunny"
+      },
+      "assertions": [
+       {
+        "text": "polite"
+       }
+      ],
+      "expectedTrajectory": {
+       "toolNames": [
+        "get_weather"
+       ]
+      },
+      "customKey": 7
+     }
+    ]
+   },
+   "returns": {
+    "output": {
+     "label": "Pass"
+    }
+   },
+   "expect": {
+    "input": {
+     "evaluation_level": "SESSION",
+     "session_spans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ],
+     "target_trace_id": null,
+     "target_span_id": null,
+     "schema_version": "2.0",
+     "evaluator_id": null,
+     "evaluator_name": null,
+     "reference_inputs": [
+      {
+       "context": {
+        "spanContext": {
+         "sessionId": "s"
+        }
+       },
+       "expected_response": {
+        "text": "Sunny"
+       },
+       "assertions": [
+        {
+         "text": "polite"
+        }
+       ],
+       "expected_trajectory": {
+        "toolNames": [
+         "get_weather"
+        ]
+       },
+       "customKey": 7
+      }
+     ]
+    },
+    "response": {
+     "label": "Pass"
+    }
+   },
+   "id": "E04"
+  },
+  {
+   "why": "null evaluationTarget -> no targets",
+   "event": {
+    "evaluationLevel": "SESSION",
+    "evaluationInput": {
+     "sessionSpans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ]
+    },
+    "evaluationTarget": null,
+    "evaluationReferenceInputs": null
+   },
+   "returns": {
+    "output": {
+     "label": "Pass"
+    }
+   },
+   "expect": {
+    "input": {
+     "evaluation_level": "SESSION",
+     "session_spans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ],
+     "target_trace_id": null,
+     "target_span_id": null,
+     "schema_version": "1.0",
+     "evaluator_id": null,
+     "evaluator_name": null,
+     "reference_inputs": []
+    },
+    "response": {
+     "label": "Pass"
+    }
+   },
+   "id": "E05"
+  },
+  {
+   "why": "missing evaluationLevel -> InvalidEvent",
+   "event": {
+    "evaluationInput": {
+     "sessionSpans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ]
+    }
+   },
+   "returns": {
+    "output": {
+     "label": "Pass"
+    }
+   },
+   "expect": {
+    "error": "InvalidEvent"
+   },
+   "id": "E06"
+  },
+  {
+   "why": "missing evaluationInput -> InvalidEvent",
+   "event": {
+    "evaluationLevel": "SESSION"
+   },
+   "returns": {
+    "output": {
+     "label": "Pass"
+    }
+   },
+   "expect": {
+    "error": "InvalidEvent"
+   },
+   "id": "E07"
+  },
+  {
+   "why": "no label and no errorCode -> InvalidOutput",
+   "event": {
+    "evaluationLevel": "SESSION",
+    "evaluationInput": {
+     "sessionSpans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ]
+    }
+   },
+   "returns": {
+    "output": {
+     "value": 1.0
+    }
+   },
+   "expect": {
+    "error": "InvalidOutput"
+   },
+   "id": "E08"
+  },
+  {
+   "why": "error response: errorCode without label",
+   "event": {
+    "evaluationLevel": "SESSION",
+    "evaluationInput": {
+     "sessionSpans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ]
+    }
+   },
+   "returns": {
+    "output": {
+     "errorCode": "VALIDATION_FAILED",
+     "errorMessage": "no spans"
+    }
+   },
+   "expect": {
+    "input": {
+     "evaluation_level": "SESSION",
+     "session_spans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ],
+     "target_trace_id": null,
+     "target_span_id": null,
+     "schema_version": "1.0",
+     "evaluator_id": null,
+     "evaluator_name": null,
+     "reference_inputs": []
+    },
+    "response": {
+     "errorCode": "VALIDATION_FAILED",
+     "errorMessage": "no spans"
+    }
+   },
+   "id": "E09"
+  },
+  {
+   "why": "evaluator returns a plain dict instead of an output object -> InvalidOutput",
+   "event": {
+    "evaluationLevel": "SESSION",
+    "evaluationInput": {
+     "sessionSpans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ]
+    }
+   },
+   "returns": {
+    "raw": {
+     "label": "Pass"
+    }
+   },
+   "expect": {
+    "error": "InvalidOutput"
+   },
+   "id": "E10"
+  },
+  {
+   "why": "response omits unset fields: no null errorCode/errorMessage on success (V-20)",
+   "event": {
+    "evaluationLevel": "SESSION",
+    "evaluationInput": {
+     "sessionSpans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ]
+    }
+   },
+   "returns": {
+    "output": {
+     "value": 1.0,
+     "label": "Pass"
+    }
+   },
+   "strictNulls": true,
+   "expect": {
+    "input": {
+     "evaluation_level": "SESSION",
+     "session_spans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ],
+     "target_trace_id": null,
+     "target_span_id": null,
+     "schema_version": "1.0",
+     "evaluator_id": null,
+     "evaluator_name": null,
+     "reference_inputs": []
+    },
+    "response": {
+     "value": 1.0,
+     "label": "Pass"
+    }
+   },
+   "id": "E11"
+  }
+ ]
+}

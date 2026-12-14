@@ -1,0 +1,793 @@
+{
+ "suite": "wait",
+ "vectors": [
+  {
+   "why": "create_evaluator_and_wait: CREATING x2 then ACTIVE",
+   "method": "createEvaluatorAndWait",
+   "args": {
+    "evaluatorName": "tone",
+    "level": "TRACE",
+    "evaluatorConfig": {
+     "llmAsAJudge": {
+      "instructions": "rate tone"
+     }
+    }
+   },
+   "responses": {
+    "CreateEvaluator": [
+     {
+      "evaluatorId": "ev-1"
+     }
+    ],
+    "GetEvaluator": [
+     {
+      "status": "CREATING"
+     },
+     {
+      "status": "CREATING"
+     },
+     {
+      "status": "ACTIVE",
+      "level": "TRACE"
+     }
+    ]
+   },
+   "waitConfig": {
+    "maxWait": 30,
+    "pollInterval": 10
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "CreateEvaluator",
+      "params": {
+       "evaluatorName": "tone",
+       "level": "TRACE",
+       "evaluatorConfig": {
+        "llmAsAJudge": {
+         "instructions": "rate tone"
+        }
+       }
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "ev-1"
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "ev-1"
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "ev-1"
+      }
+     }
+    ],
+    "sleeps": [
+     10,
+     10
+    ],
+    "result": {
+     "status": "ACTIVE",
+     "level": "TRACE"
+    }
+   },
+   "id": "W01"
+  },
+  {
+   "why": "CREATE_FAILED -> Failed with status",
+   "method": "createEvaluatorAndWait",
+   "args": {
+    "evaluatorName": "tone",
+    "level": "TRACE",
+    "evaluatorConfig": {
+     "llmAsAJudge": {
+      "instructions": "rate tone"
+     }
+    }
+   },
+   "responses": {
+    "CreateEvaluator": [
+     {
+      "evaluatorId": "ev-1"
+     }
+    ],
+    "GetEvaluator": [
+     {
+      "status": "CREATING"
+     },
+     {
+      "status": "CREATE_FAILED",
+      "statusReasons": [
+       "bad role"
+      ]
+     }
+    ]
+   },
+   "waitConfig": {
+    "maxWait": 30,
+    "pollInterval": 10
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "CreateEvaluator",
+      "params": {
+       "evaluatorName": "tone",
+       "level": "TRACE",
+       "evaluatorConfig": {
+        "llmAsAJudge": {
+         "instructions": "rate tone"
+        }
+       }
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "ev-1"
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "ev-1"
+      }
+     }
+    ],
+    "sleeps": [
+     10
+    ],
+    "error": "Failed",
+    "status": "CREATE_FAILED"
+   },
+   "id": "W02"
+  },
+  {
+   "why": "never ACTIVE -> Timeout after polls at t=0,10,20,30 (V-16)",
+   "method": "createEvaluatorAndWait",
+   "args": {
+    "evaluatorName": "tone",
+    "level": "TRACE",
+    "evaluatorConfig": {
+     "llmAsAJudge": {
+      "instructions": "rate tone"
+     }
+    }
+   },
+   "responses": {
+    "CreateEvaluator": [
+     {
+      "evaluatorId": "ev-1"
+     }
+    ],
+    "GetEvaluator": [
+     {
+      "status": "CREATING"
+     },
+     {
+      "status": "CREATING"
+     },
+     {
+      "status": "CREATING"
+     },
+     {
+      "status": "CREATING"
+     },
+     {
+      "status": "CREATING"
+     },
+     {
+      "status": "CREATING"
+     },
+     {
+      "status": "CREATING"
+     },
+     {
+      "status": "CREATING"
+     },
+     {
+      "status": "CREATING"
+     },
+     {
+      "status": "CREATING"
+     }
+    ]
+   },
+   "waitConfig": {
+    "maxWait": 30,
+    "pollInterval": 10
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "CreateEvaluator",
+      "params": {
+       "evaluatorName": "tone",
+       "level": "TRACE",
+       "evaluatorConfig": {
+        "llmAsAJudge": {
+         "instructions": "rate tone"
+        }
+       }
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "ev-1"
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "ev-1"
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "ev-1"
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "ev-1"
+      }
+     }
+    ],
+    "sleeps": [
+     10,
+     10,
+     10
+    ],
+    "error": "Timeout",
+    "message": "Did not reach ACTIVE within 30 seconds"
+   },
+   "id": "W03"
+  },
+  {
+   "why": "batch: COMPLETED_WITH_ERRORS is a success state",
+   "method": "startBatchEvaluationAndWait",
+   "args": {
+    "batchEvaluationName": "nightly",
+    "evaluators": [
+     {
+      "evaluatorId": "Builtin.Helpfulness"
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "status": "IN_PROGRESS"
+     },
+     {
+      "status": "COMPLETED_WITH_ERRORS",
+      "evaluationResults": [
+       {
+        "value": 1
+       }
+      ]
+     }
+    ]
+   },
+   "waitConfig": {
+    "maxWait": 30,
+    "pollInterval": 10
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartBatchEvaluation",
+      "params": {
+       "batchEvaluationName": "nightly",
+       "evaluators": [
+        {
+         "evaluatorId": "Builtin.Helpfulness"
+        }
+       ]
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     }
+    ],
+    "sleeps": [
+     10
+    ],
+    "result": {
+     "status": "COMPLETED_WITH_ERRORS",
+     "evaluationResults": [
+      {
+       "value": 1
+      }
+     ]
+    }
+   },
+   "id": "W04"
+  },
+  {
+   "why": "batch: FAILED -> Failed (reason read from errorDetails)",
+   "method": "startBatchEvaluationAndWait",
+   "args": {
+    "batchEvaluationName": "nightly",
+    "evaluators": [
+     {
+      "evaluatorId": "Builtin.Helpfulness"
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "status": "FAILED",
+      "errorDetails": [
+       "quota"
+      ]
+     }
+    ]
+   },
+   "waitConfig": {
+    "maxWait": 30,
+    "pollInterval": 10
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartBatchEvaluation",
+      "params": {
+       "batchEvaluationName": "nightly",
+       "evaluators": [
+        {
+         "evaluatorId": "Builtin.Helpfulness"
+        }
+       ]
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     }
+    ],
+    "sleeps": [],
+    "error": "Failed",
+    "status": "FAILED"
+   },
+   "id": "W05"
+  },
+  {
+   "why": "batch timeout message is deterministic for multi-status targets (V-16; Python prints a set)",
+   "method": "startBatchEvaluationAndWait",
+   "args": {
+    "batchEvaluationName": "nightly",
+    "evaluators": [
+     {
+      "evaluatorId": "Builtin.Helpfulness"
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "status": "IN_PROGRESS"
+     },
+     {
+      "status": "IN_PROGRESS"
+     },
+     {
+      "status": "IN_PROGRESS"
+     },
+     {
+      "status": "IN_PROGRESS"
+     },
+     {
+      "status": "IN_PROGRESS"
+     },
+     {
+      "status": "IN_PROGRESS"
+     },
+     {
+      "status": "IN_PROGRESS"
+     },
+     {
+      "status": "IN_PROGRESS"
+     },
+     {
+      "status": "IN_PROGRESS"
+     },
+     {
+      "status": "IN_PROGRESS"
+     }
+    ]
+   },
+   "waitConfig": {
+    "maxWait": 30,
+    "pollInterval": 10
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartBatchEvaluation",
+      "params": {
+       "batchEvaluationName": "nightly",
+       "evaluators": [
+        {
+         "evaluatorId": "Builtin.Helpfulness"
+        }
+       ]
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     }
+    ],
+    "sleeps": [
+     10,
+     10,
+     10
+    ],
+    "error": "Timeout",
+    "message": "Did not reach COMPLETED or COMPLETED_WITH_ERRORS within 30 seconds"
+   },
+   "id": "W06"
+  },
+  {
+   "why": "response missing status keeps polling (V-17)",
+   "method": "createEvaluatorAndWait",
+   "args": {
+    "evaluatorName": "tone",
+    "level": "TRACE",
+    "evaluatorConfig": {
+     "llmAsAJudge": {
+      "instructions": "rate tone"
+     }
+    }
+   },
+   "responses": {
+    "CreateEvaluator": [
+     {
+      "evaluatorId": "ev-1"
+     }
+    ],
+    "GetEvaluator": [
+     {},
+     {
+      "status": "ACTIVE"
+     }
+    ]
+   },
+   "waitConfig": {
+    "maxWait": 30,
+    "pollInterval": 10
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "CreateEvaluator",
+      "params": {
+       "evaluatorName": "tone",
+       "level": "TRACE",
+       "evaluatorConfig": {
+        "llmAsAJudge": {
+         "instructions": "rate tone"
+        }
+       }
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "ev-1"
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "ev-1"
+      }
+     }
+    ],
+    "sleeps": [
+     10
+    ],
+    "result": {
+     "status": "ACTIVE"
+    }
+   },
+   "id": "W07"
+  },
+  {
+   "why": "delete_evaluator_and_wait: done on ResourceNotFoundException (V-18)",
+   "method": "deleteEvaluatorAndWait",
+   "args": {
+    "evaluatorId": "ev-1"
+   },
+   "responses": {
+    "DeleteEvaluator": [
+     {
+      "evaluatorId": "ev-1",
+      "status": "DELETING"
+     }
+    ],
+    "GetEvaluator": [
+     {
+      "status": "DELETING"
+     },
+     {
+      "error": "ResourceNotFoundException"
+     }
+    ]
+   },
+   "waitConfig": {
+    "maxWait": 30,
+    "pollInterval": 10
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "DeleteEvaluator",
+      "params": {
+       "evaluatorId": "ev-1"
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "ev-1"
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "ev-1"
+      }
+     }
+    ],
+    "sleeps": [
+     10
+    ],
+    "result": null
+   },
+   "id": "W08"
+  },
+  {
+   "why": "delete wait: other service errors propagate",
+   "method": "deleteEvaluatorAndWait",
+   "args": {
+    "evaluatorId": "ev-1"
+   },
+   "responses": {
+    "DeleteEvaluator": [
+     {
+      "evaluatorId": "ev-1"
+     }
+    ],
+    "GetEvaluator": [
+     {
+      "error": "AccessDeniedException"
+     }
+    ]
+   },
+   "waitConfig": {
+    "maxWait": 30,
+    "pollInterval": 10
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "DeleteEvaluator",
+      "params": {
+       "evaluatorId": "ev-1"
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "ev-1"
+      }
+     }
+    ],
+    "sleeps": [],
+    "error": "ServiceError:AccessDeniedException"
+   },
+   "id": "W09"
+  },
+  {
+   "why": "online config: failure reason read from failureReason",
+   "method": "createOnlineEvaluationConfigAndWait",
+   "args": {
+    "onlineEvaluationConfigName": "prod",
+    "samplingConfig": {
+     "samplingPercentage": 10
+    }
+   },
+   "responses": {
+    "CreateOnlineEvaluationConfig": [
+     {
+      "onlineEvaluationConfigId": "oc-1"
+     }
+    ],
+    "GetOnlineEvaluationConfig": [
+     {
+      "status": "CREATE_FAILED",
+      "failureReason": "no log group"
+     }
+    ]
+   },
+   "waitConfig": {
+    "maxWait": 30,
+    "pollInterval": 10
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "CreateOnlineEvaluationConfig",
+      "params": {
+       "onlineEvaluationConfigName": "prod",
+       "samplingConfig": {
+        "samplingPercentage": 10
+       }
+      }
+     },
+     {
+      "op": "GetOnlineEvaluationConfig",
+      "params": {
+       "onlineEvaluationConfigId": "oc-1"
+      }
+     }
+    ],
+    "sleeps": [],
+    "error": "Failed",
+    "status": "CREATE_FAILED"
+   },
+   "id": "W10"
+  },
+  {
+   "why": "WaitConfig maxWait < 1 -> InvalidConfig before any call (V-22)",
+   "method": "createEvaluatorAndWait",
+   "args": {
+    "evaluatorName": "tone",
+    "level": "TRACE",
+    "evaluatorConfig": {
+     "llmAsAJudge": {
+      "instructions": "rate tone"
+     }
+    }
+   },
+   "responses": {},
+   "waitConfig": {
+    "maxWait": 0,
+    "pollInterval": 10
+   },
+   "expect": {
+    "calls": [],
+    "error": "InvalidConfig"
+   },
+   "id": "W11"
+  },
+  {
+   "why": "Python ergonomics: snake_case kwargs are converted to camelCase",
+   "method": "create_evaluator_and_wait",
+   "args": {
+    "evaluator_name": "tone",
+    "level": "TRACE"
+   },
+   "responses": {
+    "CreateEvaluator": [
+     {
+      "evaluatorId": "ev-1"
+     }
+    ],
+    "GetEvaluator": [
+     {
+      "status": "ACTIVE"
+     }
+    ]
+   },
+   "waitConfig": {
+    "maxWait": 30,
+    "pollInterval": 10
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "CreateEvaluator",
+      "params": {
+       "evaluatorName": "tone",
+       "level": "TRACE"
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "ev-1"
+      }
+     }
+    ],
+    "sleeps": [],
+    "result": {
+     "status": "ACTIVE"
+    }
+   },
+   "langs": [
+    "python"
+   ],
+   "id": "W12"
+  },
+  {
+   "why": "Python ergonomics: malformed snake_case -> InvalidArgument",
+   "method": "create_evaluator_and_wait",
+   "args": {
+    "evaluator__name": "tone"
+   },
+   "responses": {},
+   "waitConfig": {
+    "maxWait": 30,
+    "pollInterval": 10
+   },
+   "expect": {
+    "calls": [],
+    "error": "InvalidArgument"
+   },
+   "langs": [
+    "python"
+   ],
+   "id": "W13"
+  }
+ ]
+}

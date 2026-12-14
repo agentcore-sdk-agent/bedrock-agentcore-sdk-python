@@ -1,0 +1,4 @@
+# Each SDK keeps its own .gitignore; this covers files outside them.
+__pycache__/
+*.pyc
+.DS_Store

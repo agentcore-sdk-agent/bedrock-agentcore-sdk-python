@@ -1,0 +1,199 @@
+"""Hand-specified API-call vectors (expected values are written from the spec, NOT recorded from an SDK).
+
+Fake service semantics shared by every runner (spec section "fakes"):
+  GetEvaluator  -> {"level": levels[id]}, or a service error if levels[id] is {"error": code}
+  Evaluate      -> "echo": {"evaluationResults": [{"evaluatorId": id, "targets": <traceIds|spanIds|"SESSION">}]}
+                   "empty": {} ; errors injected by 0-based Evaluate call index via evaluateErrors
+  Polling ops   -> successive items of responses[op]; an item {"error": code} raises a service error
+"""
+import json, pathlib
+
+OUT = pathlib.Path(__file__).parents[1]
+T = [f"{i:032x}" for i in range(1, 13)]  # 12 trace ids
+sp = lambda tid, sid, **attrs: {"traceId": tid, "spanId": sid, "attributes": attrs}
+GA = {"gen_ai.operation.name": "execute_tool"}
+SPANS3 = [sp(T[0], "s01"), sp(T[0], "s02", **GA), sp(T[1], "s03"), sp(T[1], "s04", **GA), sp(T[2], "s05")]
+LG = "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+GE = lambda e: {"op": "GetEvaluator", "params": {"evaluatorId": e}}
+def EV(e, spans, target=None, refs=None):
+    p = {"evaluatorId": e, "evaluationInput": {"sessionSpans": spans}}
+    if refs: p["evaluationReferenceInputs"] = refs
+    if target: p["evaluationTarget"] = target
+    return {"op": "Evaluate", "params": p}
+def R(e, target): return {"evaluatorId": e, "targets": target}
+
+C = []
+def c(why, args, spans, levels, expect, **kw): C.append({"why": why, "method": "run", "args": args, "collectedSpans": spans, "levels": levels, **kw, "expect": expect})
+
+c("SESSION evaluator; log group derived from agentId", {"evaluatorIds": ["Builtin.Helpfulness"], "sessionId": "sess-1", "agentId": "my-agent"}, SPANS3, {"Builtin.Helpfulness": "SESSION"},
+  {"collector": {"logGroupName": LG, "sessionId": "sess-1"}, "calls": [GE("Builtin.Helpfulness"), EV("Builtin.Helpfulness", SPANS3)], "result": [R("Builtin.Helpfulness", "SESSION")]})
+c("explicit logGroupName, no agentId", {"evaluatorIds": ["Builtin.Helpfulness"], "sessionId": "sess-1", "logGroupName": "/custom/lg"}, SPANS3, {"Builtin.Helpfulness": "SESSION"},
+  {"collector": {"logGroupName": "/custom/lg", "sessionId": "sess-1"}, "calls": [GE("Builtin.Helpfulness"), EV("Builtin.Helpfulness", SPANS3)], "result": [R("Builtin.Helpfulness", "SESSION")]})
+c("neither agentId nor logGroupName -> InvalidArgument, no calls", {"evaluatorIds": ["x"], "sessionId": "s"}, SPANS3, {}, {"error": "InvalidArgument", "calls": []})
+c("no spans collected -> [] and no API calls at all", {"evaluatorIds": ["Builtin.Helpfulness"], "sessionId": "s", "agentId": "my-agent"}, [], {"Builtin.Helpfulness": "SESSION"},
+  {"collector": {"logGroupName": LG, "sessionId": "s"}, "calls": [], "result": []})
+many = [sp(t, f"x{i:02d}") for i, t in enumerate(T)] + [sp(T[0], "dup")]
+c("TRACE: 12 unique traces (first-appearance order, duplicates dropped) -> batches of 10 + 2 (V-10)", {"evaluatorIds": ["Builtin.Correctness"], "sessionId": "s", "agentId": "my-agent"}, many, {"Builtin.Correctness": "TRACE"},
+  {"collector": {"logGroupName": LG, "sessionId": "s"}, "calls": [GE("Builtin.Correctness"), EV("Builtin.Correctness", many, {"traceIds": T[:10]}), EV("Builtin.Correctness", many, {"traceIds": T[10:]})],
+   "result": [R("Builtin.Correctness", T[:10]), R("Builtin.Correctness", T[10:])]})
+c("TRACE with traceId targets only that trace", {"evaluatorIds": ["Builtin.Correctness"], "sessionId": "s", "agentId": "my-agent", "traceId": T[1]}, SPANS3, {"Builtin.Correctness": "TRACE"},
+  {"collector": {"logGroupName": LG, "sessionId": "s"}, "calls": [GE("Builtin.Correctness"), EV("Builtin.Correctness", SPANS3, {"traceIds": [T[1]]})], "result": [R("Builtin.Correctness", [T[1]])]})
+tools = [sp(T[0], f"t{i:02d}", **GA) for i in range(8)] + [sp(T[1], "oi1", **{"openinference.span.kind": "TOOL"}), sp(T[1], "tl1", **{"traceloop.span.kind": "tool"}),
+         sp(T[1], "", **GA), sp(T[2], "t99", **GA), sp(T[2], "notool", **{"gen_ai.operation.name": "chat"}), {"traceId": T[2], "spanId": "noattrs"}]
+tool_ids = [f"t{i:02d}" for i in range(8)] + ["oi1", "tl1", "t99"]
+c("TOOL_CALL: three tool conventions, empty spanId skipped, 11 ids -> 10 + 1", {"evaluatorIds": ["Builtin.ToolSelection"], "sessionId": "s", "agentId": "my-agent"}, tools, {"Builtin.ToolSelection": "TOOL_CALL"},
+  {"collector": {"logGroupName": LG, "sessionId": "s"}, "calls": [GE("Builtin.ToolSelection"), EV("Builtin.ToolSelection", tools, {"spanIds": tool_ids[:10]}), EV("Builtin.ToolSelection", tools, {"spanIds": tool_ids[10:]})],
+   "result": [R("Builtin.ToolSelection", tool_ids[:10]), R("Builtin.ToolSelection", tool_ids[10:])]})
+c("TOOL_CALL with traceId keeps only that trace's tool spans", {"evaluatorIds": ["Builtin.ToolSelection"], "sessionId": "s", "agentId": "my-agent", "traceId": T[1]}, SPANS3, {"Builtin.ToolSelection": "TOOL_CALL"},
+  {"collector": {"logGroupName": LG, "sessionId": "s"}, "calls": [GE("Builtin.ToolSelection"), EV("Builtin.ToolSelection", SPANS3, {"spanIds": ["s04"]})], "result": [R("Builtin.ToolSelection", ["s04"])]})
+notool = [sp(T[0], "a"), sp(T[0], "b")]
+c("TOOL_CALL with no tool spans -> evaluator skipped", {"evaluatorIds": ["Builtin.ToolSelection"], "sessionId": "s", "agentId": "my-agent"}, notool, {"Builtin.ToolSelection": "TOOL_CALL"},
+  {"collector": {"logGroupName": LG, "sessionId": "s"}, "calls": [GE("Builtin.ToolSelection")], "result": []})
+c("same evaluator twice -> one level lookup (cache), two evaluations", {"evaluatorIds": ["Builtin.Helpfulness", "Builtin.Helpfulness"], "sessionId": "s", "agentId": "my-agent"}, SPANS3, {"Builtin.Helpfulness": "SESSION"},
+  {"collector": {"logGroupName": LG, "sessionId": "s"}, "calls": [GE("Builtin.Helpfulness"), EV("Builtin.Helpfulness", SPANS3), EV("Builtin.Helpfulness", SPANS3)], "result": [R("Builtin.Helpfulness", "SESSION")] * 2})
+REF_S = {"context": {"spanContext": {"sessionId": "s"}}, "assertions": [{"text": "uses the weather tool"}], "expectedTrajectory": {"toolNames": ["get_weather"]}}
+ref_last = {"context": {"spanContext": {"sessionId": "s", "traceId": T[2]}}, "expectedResponse": {"text": "Sunny"}}
+c("reference inputs: assertions + trajectory (session) and string response -> last trace (V-14)",
+  {"evaluatorIds": ["Builtin.Helpfulness"], "sessionId": "s", "agentId": "my-agent", "referenceInputs": {"assertions": ["uses the weather tool"], "expectedTrajectory": ["get_weather"], "expectedResponse": "Sunny"}}, SPANS3, {"Builtin.Helpfulness": "SESSION"},
+  {"collector": {"logGroupName": LG, "sessionId": "s"}, "calls": [GE("Builtin.Helpfulness"), EV("Builtin.Helpfulness", SPANS3, refs=[REF_S, ref_last])], "result": [R("Builtin.Helpfulness", "SESSION")]})
+c("string expectedResponse + traceId -> targets traceId", {"evaluatorIds": ["Builtin.Helpfulness"], "sessionId": "s", "agentId": "my-agent", "traceId": T[0], "referenceInputs": {"expectedResponse": "Sunny"}}, SPANS3, {"Builtin.Helpfulness": "SESSION"},
+  {"collector": {"logGroupName": LG, "sessionId": "s"}, "calls": [GE("Builtin.Helpfulness"), EV("Builtin.Helpfulness", SPANS3, refs=[{"context": {"spanContext": {"sessionId": "s", "traceId": T[0]}}, "expectedResponse": {"text": "Sunny"}}])], "result": [R("Builtin.Helpfulness", "SESSION")]})
+c("dict expectedResponse -> one entry per trace in dict order", {"evaluatorIds": ["Builtin.Helpfulness"], "sessionId": "s", "agentId": "my-agent", "referenceInputs": {"expectedResponse": {T[1]: "B", T[0]: "A"}}}, SPANS3, {"Builtin.Helpfulness": "SESSION"},
+  {"collector": {"logGroupName": LG, "sessionId": "s"}, "calls": [GE("Builtin.Helpfulness"), EV("Builtin.Helpfulness", SPANS3, refs=[{"context": {"spanContext": {"sessionId": "s", "traceId": T[1]}}, "expectedResponse": {"text": "B"}}, {"context": {"spanContext": {"sessionId": "s", "traceId": T[0]}}, "expectedResponse": {"text": "A"}}])], "result": [R("Builtin.Helpfulness", "SESSION")]})
+untraced = [{"spanId": "a", "attributes": {}}]
+c("string expectedResponse but no trace ids -> no evaluationReferenceInputs key", {"evaluatorIds": ["Builtin.Helpfulness"], "sessionId": "s", "agentId": "my-agent", "referenceInputs": {"expectedResponse": "Sunny"}}, untraced, {"Builtin.Helpfulness": "SESSION"},
+  {"collector": {"logGroupName": LG, "sessionId": "s"}, "calls": [GE("Builtin.Helpfulness"), EV("Builtin.Helpfulness", untraced)], "result": [R("Builtin.Helpfulness", "SESSION")]})
+c("level lookup fails -> error, no silent SESSION fallback (V-11; current client falls back)", {"evaluatorIds": ["arn:aws:bedrock-agentcore:us-west-2:123456789012:evaluator/custom-1"], "sessionId": "s", "agentId": "my-agent"}, SPANS3,
+  {"arn:aws:bedrock-agentcore:us-west-2:123456789012:evaluator/custom-1": {"error": "ThrottlingException"}},
+  {"error": "ServiceError:ThrottlingException", "calls": [GE("arn:aws:bedrock-agentcore:us-west-2:123456789012:evaluator/custom-1")]})
+c("unknown level -> InvalidLevel", {"evaluatorIds": ["Weird"], "sessionId": "s", "agentId": "my-agent"}, SPANS3, {"Weird": "AGENT"}, {"error": "InvalidLevel", "calls": [GE("Weird")]})
+c("Evaluate service error propagates from client.run (V-15)", {"evaluatorIds": ["Builtin.Helpfulness"], "sessionId": "s", "agentId": "my-agent"}, SPANS3, {"Builtin.Helpfulness": "SESSION"},
+  {"error": "ServiceError:ThrottlingException", "calls": [GE("Builtin.Helpfulness"), EV("Builtin.Helpfulness", SPANS3)]}, evaluateErrors={"0": "ThrottlingException"})
+c("response without evaluationResults counts as no results", {"evaluatorIds": ["Builtin.Helpfulness"], "sessionId": "s", "agentId": "my-agent"}, SPANS3, {"Builtin.Helpfulness": "SESSION"},
+  {"collector": {"logGroupName": LG, "sessionId": "s"}, "calls": [GE("Builtin.Helpfulness"), EV("Builtin.Helpfulness", SPANS3)], "result": []}, evaluateMode="empty")
+
+C.append({"why": "allow-listed pass-through reaches ListDatasetGenerations (V-23)", "method": "passthrough", "op": "ListDatasetGenerations", "args": {"maxResults": 5},
+          "responses": {"ListDatasetGenerations": [{"datasetGenerations": []}]}, "expect": {"calls": [{"op": "ListDatasetGenerations", "params": {"maxResults": 5}}], "result": {"datasetGenerations": []}}})
+C.append({"why": "operations outside the allow-list are rejected", "method": "passthrough", "op": "DeleteEvaluator", "args": {"evaluatorId": "x"}, "responses": {},
+          "expect": {"calls": [], "error": "InvalidArgument"}, "note": "DeleteEvaluator IS allow-listed; this vector uses a non-listed op below"})
+C[-1].update(op="InvokeAgentRuntime", args={"agentRuntimeArn": "arn"}, why="operations outside the allow-list are rejected (InvokeAgentRuntime)")
+del C[-1]["note"]
+
+# ---------------- polling (*_and_wait) ----------------
+W = []
+def w(why, method, args, responses, expect, waitConfig=None, langs=None):
+    v = {"why": why, "method": method, "args": args, "responses": responses, "waitConfig": waitConfig or {"maxWait": 30, "pollInterval": 10}, "expect": expect}
+    if langs: v["langs"] = langs
+    W.append(v)
+E_ARGS = {"evaluatorName": "tone", "level": "TRACE", "evaluatorConfig": {"llmAsAJudge": {"instructions": "rate tone"}}}
+get = lambda n: [{"op": "GetEvaluator", "params": {"evaluatorId": "ev-1"}}] * n
+w("create_evaluator_and_wait: CREATING x2 then ACTIVE", "createEvaluatorAndWait", E_ARGS,
+  {"CreateEvaluator": [{"evaluatorId": "ev-1"}], "GetEvaluator": [{"status": "CREATING"}, {"status": "CREATING"}, {"status": "ACTIVE", "level": "TRACE"}]},
+  {"calls": [{"op": "CreateEvaluator", "params": E_ARGS}] + get(3), "sleeps": [10, 10], "result": {"status": "ACTIVE", "level": "TRACE"}})
+w("CREATE_FAILED -> Failed with status", "createEvaluatorAndWait", E_ARGS,
+  {"CreateEvaluator": [{"evaluatorId": "ev-1"}], "GetEvaluator": [{"status": "CREATING"}, {"status": "CREATE_FAILED", "statusReasons": ["bad role"]}]},
+  {"calls": [{"op": "CreateEvaluator", "params": E_ARGS}] + get(2), "sleeps": [10], "error": "Failed", "status": "CREATE_FAILED"})
+w("never ACTIVE -> Timeout after polls at t=0,10,20,30 (V-16)", "createEvaluatorAndWait", E_ARGS,
+  {"CreateEvaluator": [{"evaluatorId": "ev-1"}], "GetEvaluator": [{"status": "CREATING"}] * 10},
+  {"calls": [{"op": "CreateEvaluator", "params": E_ARGS}] + get(4), "sleeps": [10, 10, 10], "error": "Timeout", "message": "Did not reach ACTIVE within 30 seconds"})
+B_ARGS = {"batchEvaluationName": "nightly", "evaluators": [{"evaluatorId": "Builtin.Helpfulness"}]}
+bget = lambda n: [{"op": "GetBatchEvaluation", "params": {"batchEvaluationId": "be-1"}}] * n
+w("batch: COMPLETED_WITH_ERRORS is a success state", "startBatchEvaluationAndWait", B_ARGS,
+  {"StartBatchEvaluation": [{"batchEvaluationId": "be-1"}], "GetBatchEvaluation": [{"status": "IN_PROGRESS"}, {"status": "COMPLETED_WITH_ERRORS", "evaluationResults": [{"value": 1}]}]},
+  {"calls": [{"op": "StartBatchEvaluation", "params": B_ARGS}] + bget(2), "sleeps": [10], "result": {"status": "COMPLETED_WITH_ERRORS", "evaluationResults": [{"value": 1}]}})
+w("batch: FAILED -> Failed (reason read from errorDetails)", "startBatchEvaluationAndWait", B_ARGS,
+  {"StartBatchEvaluation": [{"batchEvaluationId": "be-1"}], "GetBatchEvaluation": [{"status": "FAILED", "errorDetails": ["quota"]}]},
+  {"calls": [{"op": "StartBatchEvaluation", "params": B_ARGS}] + bget(1), "sleeps": [], "error": "Failed", "status": "FAILED"})
+w("batch timeout message is deterministic for multi-status targets (V-16; Python prints a set)", "startBatchEvaluationAndWait", B_ARGS,
+  {"StartBatchEvaluation": [{"batchEvaluationId": "be-1"}], "GetBatchEvaluation": [{"status": "IN_PROGRESS"}] * 10},
+  {"calls": [{"op": "StartBatchEvaluation", "params": B_ARGS}] + bget(4), "sleeps": [10, 10, 10], "error": "Timeout", "message": "Did not reach COMPLETED or COMPLETED_WITH_ERRORS within 30 seconds"})
+w("response missing status keeps polling (V-17)", "createEvaluatorAndWait", E_ARGS,
+  {"CreateEvaluator": [{"evaluatorId": "ev-1"}], "GetEvaluator": [{}, {"status": "ACTIVE"}]},
+  {"calls": [{"op": "CreateEvaluator", "params": E_ARGS}] + get(2), "sleeps": [10], "result": {"status": "ACTIVE"}})
+w("delete_evaluator_and_wait: done on ResourceNotFoundException (V-18)", "deleteEvaluatorAndWait", {"evaluatorId": "ev-1"},
+  {"DeleteEvaluator": [{"evaluatorId": "ev-1", "status": "DELETING"}], "GetEvaluator": [{"status": "DELETING"}, {"error": "ResourceNotFoundException"}]},
+  {"calls": [{"op": "DeleteEvaluator", "params": {"evaluatorId": "ev-1"}}] + get(2), "sleeps": [10], "result": None})
+w("delete wait: other service errors propagate", "deleteEvaluatorAndWait", {"evaluatorId": "ev-1"},
+  {"DeleteEvaluator": [{"evaluatorId": "ev-1"}], "GetEvaluator": [{"error": "AccessDeniedException"}]},
+  {"calls": [{"op": "DeleteEvaluator", "params": {"evaluatorId": "ev-1"}}] + get(1), "sleeps": [], "error": "ServiceError:AccessDeniedException"})
+oget = lambda n: [{"op": "GetOnlineEvaluationConfig", "params": {"onlineEvaluationConfigId": "oc-1"}}] * n
+O_ARGS = {"onlineEvaluationConfigName": "prod", "samplingConfig": {"samplingPercentage": 10}}
+w("online config: failure reason read from failureReason", "createOnlineEvaluationConfigAndWait", O_ARGS,
+  {"CreateOnlineEvaluationConfig": [{"onlineEvaluationConfigId": "oc-1"}], "GetOnlineEvaluationConfig": [{"status": "CREATE_FAILED", "failureReason": "no log group"}]},
+  {"calls": [{"op": "CreateOnlineEvaluationConfig", "params": O_ARGS}] + oget(1), "sleeps": [], "error": "Failed", "status": "CREATE_FAILED"})
+w("WaitConfig maxWait < 1 -> InvalidConfig before any call (V-22)", "createEvaluatorAndWait", E_ARGS, {}, {"calls": [], "error": "InvalidConfig"}, waitConfig={"maxWait": 0, "pollInterval": 10})
+w("Python ergonomics: snake_case kwargs are converted to camelCase", "create_evaluator_and_wait", {"evaluator_name": "tone", "level": "TRACE"},
+  {"CreateEvaluator": [{"evaluatorId": "ev-1"}], "GetEvaluator": [{"status": "ACTIVE"}]},
+  {"calls": [{"op": "CreateEvaluator", "params": {"evaluatorName": "tone", "level": "TRACE"}}] + get(1), "sleeps": [], "result": {"status": "ACTIVE"}}, langs=["python"])
+w("Python ergonomics: malformed snake_case -> InvalidArgument", "create_evaluator_and_wait", {"evaluator__name": "tone"}, {}, {"calls": [], "error": "InvalidArgument"}, langs=["python"])
+
+# ---------------- code-based evaluator Lambda contract ----------------
+E = []
+def e(why, event, returns, expect, **kw): E.append({"why": why, "event": event, "returns": returns, **kw, "expect": expect})
+SS = [{"traceId": T[0], "spanId": "s1"}]
+BASE_IN = lambda **kw: {"evaluation_level": "SESSION", "session_spans": SS, "target_trace_id": None, "target_span_id": None, "schema_version": "1.0", "evaluator_id": None, "evaluator_name": None, "reference_inputs": [], **kw}
+e("minimal SESSION event -> defaults", {"evaluationLevel": "SESSION", "evaluationInput": {"sessionSpans": SS}}, {"output": {"value": 1.0, "label": "Pass"}},
+  {"input": BASE_IN(), "response": {"value": 1.0, "label": "Pass"}})
+e("TRACE event: first traceId becomes target_trace_id", {"evaluationLevel": "TRACE", "evaluationInput": {"sessionSpans": SS}, "evaluationTarget": {"traceIds": [T[0], T[1]]}, "evaluatorId": "ev-1", "evaluatorName": "tone"},
+  {"output": {"value": 0.5, "label": "Partial", "explanation": "meh"}},
+  {"input": BASE_IN(evaluation_level="TRACE", target_trace_id=T[0], evaluator_id="ev-1", evaluator_name="tone"), "response": {"value": 0.5, "label": "Partial", "explanation": "meh"}})
+e("TOOL_CALL event: first spanId becomes target_span_id", {"evaluationLevel": "TOOL_CALL", "evaluationInput": {"sessionSpans": SS}, "evaluationTarget": {"spanIds": ["s1", "s2"]}},
+  {"output": {"label": "Fail"}}, {"input": BASE_IN(evaluation_level="TOOL_CALL", target_span_id="s1"), "response": {"label": "Fail"}})
+e("reference inputs: camelCase aliases parsed, unknown keys preserved", {"evaluationLevel": "SESSION", "evaluationInput": {"sessionSpans": SS}, "schemaVersion": "2.0",
+   "evaluationReferenceInputs": [{"context": {"spanContext": {"sessionId": "s"}}, "expectedResponse": {"text": "Sunny"}, "assertions": [{"text": "polite"}], "expectedTrajectory": {"toolNames": ["get_weather"]}, "customKey": 7}]},
+  {"output": {"label": "Pass"}},
+  {"input": BASE_IN(schema_version="2.0", reference_inputs=[{"context": {"spanContext": {"sessionId": "s"}}, "expected_response": {"text": "Sunny"}, "assertions": [{"text": "polite"}], "expected_trajectory": {"toolNames": ["get_weather"]}, "customKey": 7}]),
+   "response": {"label": "Pass"}})
+e("null evaluationTarget -> no targets", {"evaluationLevel": "SESSION", "evaluationInput": {"sessionSpans": SS}, "evaluationTarget": None, "evaluationReferenceInputs": None}, {"output": {"label": "Pass"}},
+  {"input": BASE_IN(), "response": {"label": "Pass"}})
+e("missing evaluationLevel -> InvalidEvent", {"evaluationInput": {"sessionSpans": SS}}, {"output": {"label": "Pass"}}, {"error": "InvalidEvent"})
+e("missing evaluationInput -> InvalidEvent", {"evaluationLevel": "SESSION"}, {"output": {"label": "Pass"}}, {"error": "InvalidEvent"})
+e("no label and no errorCode -> InvalidOutput", {"evaluationLevel": "SESSION", "evaluationInput": {"sessionSpans": SS}}, {"output": {"value": 1.0}}, {"error": "InvalidOutput"})
+e("error response: errorCode without label", {"evaluationLevel": "SESSION", "evaluationInput": {"sessionSpans": SS}}, {"output": {"errorCode": "VALIDATION_FAILED", "errorMessage": "no spans"}},
+  {"input": BASE_IN(), "response": {"errorCode": "VALIDATION_FAILED", "errorMessage": "no spans"}})
+e("evaluator returns a plain dict instead of an output object -> InvalidOutput", {"evaluationLevel": "SESSION", "evaluationInput": {"sessionSpans": SS}}, {"raw": {"label": "Pass"}}, {"error": "InvalidOutput"})
+e("response omits unset fields: no null errorCode/errorMessage on success (V-20)", {"evaluationLevel": "SESSION", "evaluationInput": {"sessionSpans": SS}}, {"output": {"value": 1.0, "label": "Pass"}},
+  {"input": BASE_IN(), "response": {"value": 1.0, "label": "Pass"}}, strictNulls=True)
+
+# ---------------- on-demand dataset runner ----------------
+RR = []
+def r(why, dataset, levels, spans_by_scenario, expect, **kw): RR.append({"why": why, "dataset": dataset, "evaluatorIds": kw.pop("evaluatorIds"), "levels": levels, "spansByScenario": spans_by_scenario, **kw, "expect": expect})
+s1 = [sp(T[0], "a1"), sp(T[0], "a2", **GA), sp(T[1], "a3")]
+s2 = [sp(T[5], "b1")]
+DS = [{"scenarioId": "weather", "turns": [{"input": "hi", "expectedResponse": "hello"}, {"input": "weather?", "expectedResponse": "sunny"}], "assertions": ["polite"], "expectedTrajectory": ["get_weather"]},
+      {"scenarioId": "greet", "turns": [{"input": "hey"}]}]
+REFS1 = [{"context": {"spanContext": {"sessionId": "{session:weather}"}}, "expectedTrajectory": {"toolNames": ["get_weather"]}, "assertions": [{"text": "polite"}]},
+         {"context": {"spanContext": {"sessionId": "{session:weather}", "traceId": T[0]}}, "expectedResponse": {"text": "hello"}},
+         {"context": {"spanContext": {"sessionId": "{session:weather}", "traceId": T[1]}}, "expectedResponse": {"text": "sunny"}}]
+r("two scenarios, SESSION + TRACE; turn i expectedResponse -> trace i (V-14)", DS, {"Builtin.Helpfulness": "SESSION", "Builtin.Correctness": "TRACE"}, {"weather": s1, "greet": s2},
+  {"invocations": {"weather": ["hi", "weather?"], "greet": ["hey"]},
+   "evaluateCalls": [EV("Builtin.Helpfulness", s1, refs=REFS1), EV("Builtin.Correctness", s1, {"traceIds": [T[0], T[1]]}, REFS1), EV("Builtin.Helpfulness", s2), EV("Builtin.Correctness", s2, {"traceIds": [T[5]]})],
+   "result": [{"scenario_id": "weather", "session_id": "{session:weather}", "status": "COMPLETED", "error": None, "evaluator_results": [
+                 {"evaluator_id": "Builtin.Helpfulness", "results": [R("Builtin.Helpfulness", "SESSION")]}, {"evaluator_id": "Builtin.Correctness", "results": [R("Builtin.Correctness", [T[0], T[1]])]}]},
+              {"scenario_id": "greet", "session_id": "{session:greet}", "status": "COMPLETED", "error": None, "evaluator_results": [
+                 {"evaluator_id": "Builtin.Helpfulness", "results": [R("Builtin.Helpfulness", "SESSION")]}, {"evaluator_id": "Builtin.Correctness", "results": [R("Builtin.Correctness", [T[5]])]}]}]},
+  evaluatorIds=["Builtin.Helpfulness", "Builtin.Correctness"])
+r("invoker raises on a turn -> that scenario FAILED with the error text; others still evaluated", [{"scenarioId": "bad", "turns": [{"input": "ok"}, {"input": "FAIL"}, {"input": "never"}]}, {"scenarioId": "greet", "turns": [{"input": "hey"}]}],
+  {"Builtin.Helpfulness": "SESSION"}, {"bad": s1, "greet": s2},
+  {"invocations": {"bad": ["ok", "FAIL"], "greet": ["hey"]}, "evaluateCalls": [EV("Builtin.Helpfulness", s2)],
+   "result": [{"scenario_id": "bad", "session_id": "{session:bad}", "status": "FAILED", "error": "agent failed on FAIL", "evaluator_results": []},
+              {"scenario_id": "greet", "session_id": "{session:greet}", "status": "COMPLETED", "error": None, "evaluator_results": [{"evaluator_id": "Builtin.Helpfulness", "results": [R("Builtin.Helpfulness", "SESSION")]}]}]},
+  evaluatorIds=["Builtin.Helpfulness"])
+r("Evaluate error is recorded as an SDKError result, not raised (V-15)", [{"scenarioId": "greet", "turns": [{"input": "hey"}]}], {"Builtin.Helpfulness": "SESSION", "Builtin.Correctness": "SESSION"}, {"greet": s2},
+  {"invocations": {"greet": ["hey"]}, "evaluateCalls": [EV("Builtin.Helpfulness", s2), EV("Builtin.Correctness", s2)],
+   "result": [{"scenario_id": "greet", "session_id": "{session:greet}", "status": "COMPLETED", "error": None, "evaluator_results": [
+       {"evaluator_id": "Builtin.Helpfulness", "results": [{"errorCode": "SDKError", "errorMessage": "$any"}]}, {"evaluator_id": "Builtin.Correctness", "results": [R("Builtin.Correctness", "SESSION")]}]}]},
+  evaluatorIds=["Builtin.Helpfulness", "Builtin.Correctness"], evaluateErrors={"Builtin.Helpfulness": "ThrottlingException"})
+r("level lookup failure -> scenario FAILED (V-11)", [{"scenarioId": "greet", "turns": [{"input": "hey"}]}], {"custom-1": {"error": "ResourceNotFoundException"}}, {"greet": s2},
+  {"invocations": {"greet": ["hey"]}, "evaluateCalls": [],
+   "result": [{"scenario_id": "greet", "session_id": "{session:greet}", "status": "FAILED", "error": "$any", "evaluator_results": []}]},
+  evaluatorIds=["custom-1"])
+r("TOOL_CALL evaluator with no tool spans is absent from results", [{"scenarioId": "greet", "turns": [{"input": "hey"}]}], {"Builtin.ToolSelection": "TOOL_CALL"}, {"greet": s2},
+  {"invocations": {"greet": ["hey"]}, "evaluateCalls": [],
+   "result": [{"scenario_id": "greet", "session_id": "{session:greet}", "status": "COMPLETED", "error": None, "evaluator_results": []}]},
+  evaluatorIds=["Builtin.ToolSelection"])
+
+for prefix, vs, name in (("C", C, "client"), ("W", W, "wait"), ("E", E, "code_evaluator"), ("R", RR, "runner")):
+    for i, v in enumerate(vs, 1): v["id"] = f"{prefix}{i:02d}"
+    (OUT / f"{name}.vectors.json").write_text(json.dumps({"suite": name, "vectors": vs}, indent=1))
+    print(name, len(vs))

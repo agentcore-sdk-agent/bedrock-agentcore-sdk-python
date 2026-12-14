@@ -1,0 +1,634 @@
+{
+ "suite": "runner",
+ "vectors": [
+  {
+   "why": "two scenarios, SESSION + TRACE; turn i expectedResponse -> trace i (V-14)",
+   "dataset": [
+    {
+     "scenarioId": "weather",
+     "turns": [
+      {
+       "input": "hi",
+       "expectedResponse": "hello"
+      },
+      {
+       "input": "weather?",
+       "expectedResponse": "sunny"
+      }
+     ],
+     "assertions": [
+      "polite"
+     ],
+     "expectedTrajectory": [
+      "get_weather"
+     ]
+    },
+    {
+     "scenarioId": "greet",
+     "turns": [
+      {
+       "input": "hey"
+      }
+     ]
+    }
+   ],
+   "evaluatorIds": [
+    "Builtin.Helpfulness",
+    "Builtin.Correctness"
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION",
+    "Builtin.Correctness": "TRACE"
+   },
+   "spansByScenario": {
+    "weather": [
+     {
+      "traceId": "00000000000000000000000000000001",
+      "spanId": "a1",
+      "attributes": {}
+     },
+     {
+      "traceId": "00000000000000000000000000000001",
+      "spanId": "a2",
+      "attributes": {
+       "gen_ai.operation.name": "execute_tool"
+      }
+     },
+     {
+      "traceId": "00000000000000000000000000000002",
+      "spanId": "a3",
+      "attributes": {}
+     }
+    ],
+    "greet": [
+     {
+      "traceId": "00000000000000000000000000000006",
+      "spanId": "b1",
+      "attributes": {}
+     }
+    ]
+   },
+   "expect": {
+    "invocations": {
+     "weather": [
+      "hi",
+      "weather?"
+     ],
+     "greet": [
+      "hey"
+     ]
+    },
+    "evaluateCalls": [
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "a1",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "a2",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "a3",
+          "attributes": {}
+         }
+        ]
+       },
+       "evaluationReferenceInputs": [
+        {
+         "context": {
+          "spanContext": {
+           "sessionId": "{session:weather}"
+          }
+         },
+         "expectedTrajectory": {
+          "toolNames": [
+           "get_weather"
+          ]
+         },
+         "assertions": [
+          {
+           "text": "polite"
+          }
+         ]
+        },
+        {
+         "context": {
+          "spanContext": {
+           "sessionId": "{session:weather}",
+           "traceId": "00000000000000000000000000000001"
+          }
+         },
+         "expectedResponse": {
+          "text": "hello"
+         }
+        },
+        {
+         "context": {
+          "spanContext": {
+           "sessionId": "{session:weather}",
+           "traceId": "00000000000000000000000000000002"
+          }
+         },
+         "expectedResponse": {
+          "text": "sunny"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Correctness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "a1",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "a2",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "a3",
+          "attributes": {}
+         }
+        ]
+       },
+       "evaluationReferenceInputs": [
+        {
+         "context": {
+          "spanContext": {
+           "sessionId": "{session:weather}"
+          }
+         },
+         "expectedTrajectory": {
+          "toolNames": [
+           "get_weather"
+          ]
+         },
+         "assertions": [
+          {
+           "text": "polite"
+          }
+         ]
+        },
+        {
+         "context": {
+          "spanContext": {
+           "sessionId": "{session:weather}",
+           "traceId": "00000000000000000000000000000001"
+          }
+         },
+         "expectedResponse": {
+          "text": "hello"
+         }
+        },
+        {
+         "context": {
+          "spanContext": {
+           "sessionId": "{session:weather}",
+           "traceId": "00000000000000000000000000000002"
+          }
+         },
+         "expectedResponse": {
+          "text": "sunny"
+         }
+        }
+       ],
+       "evaluationTarget": {
+        "traceIds": [
+         "00000000000000000000000000000001",
+         "00000000000000000000000000000002"
+        ]
+       }
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000006",
+          "spanId": "b1",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Correctness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000006",
+          "spanId": "b1",
+          "attributes": {}
+         }
+        ]
+       },
+       "evaluationTarget": {
+        "traceIds": [
+         "00000000000000000000000000000006"
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "scenario_id": "weather",
+      "session_id": "{session:weather}",
+      "status": "COMPLETED",
+      "error": null,
+      "evaluator_results": [
+       {
+        "evaluator_id": "Builtin.Helpfulness",
+        "results": [
+         {
+          "evaluatorId": "Builtin.Helpfulness",
+          "targets": "SESSION"
+         }
+        ]
+       },
+       {
+        "evaluator_id": "Builtin.Correctness",
+        "results": [
+         {
+          "evaluatorId": "Builtin.Correctness",
+          "targets": [
+           "00000000000000000000000000000001",
+           "00000000000000000000000000000002"
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "scenario_id": "greet",
+      "session_id": "{session:greet}",
+      "status": "COMPLETED",
+      "error": null,
+      "evaluator_results": [
+       {
+        "evaluator_id": "Builtin.Helpfulness",
+        "results": [
+         {
+          "evaluatorId": "Builtin.Helpfulness",
+          "targets": "SESSION"
+         }
+        ]
+       },
+       {
+        "evaluator_id": "Builtin.Correctness",
+        "results": [
+         {
+          "evaluatorId": "Builtin.Correctness",
+          "targets": [
+           "00000000000000000000000000000006"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "id": "R01"
+  },
+  {
+   "why": "invoker raises on a turn -> that scenario FAILED with the error text; others still evaluated",
+   "dataset": [
+    {
+     "scenarioId": "bad",
+     "turns": [
+      {
+       "input": "ok"
+      },
+      {
+       "input": "FAIL"
+      },
+      {
+       "input": "never"
+      }
+     ]
+    },
+    {
+     "scenarioId": "greet",
+     "turns": [
+      {
+       "input": "hey"
+      }
+     ]
+    }
+   ],
+   "evaluatorIds": [
+    "Builtin.Helpfulness"
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "spansByScenario": {
+    "bad": [
+     {
+      "traceId": "00000000000000000000000000000001",
+      "spanId": "a1",
+      "attributes": {}
+     },
+     {
+      "traceId": "00000000000000000000000000000001",
+      "spanId": "a2",
+      "attributes": {
+       "gen_ai.operation.name": "execute_tool"
+      }
+     },
+     {
+      "traceId": "00000000000000000000000000000002",
+      "spanId": "a3",
+      "attributes": {}
+     }
+    ],
+    "greet": [
+     {
+      "traceId": "00000000000000000000000000000006",
+      "spanId": "b1",
+      "attributes": {}
+     }
+    ]
+   },
+   "expect": {
+    "invocations": {
+     "bad": [
+      "ok",
+      "FAIL"
+     ],
+     "greet": [
+      "hey"
+     ]
+    },
+    "evaluateCalls": [
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000006",
+          "spanId": "b1",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "scenario_id": "bad",
+      "session_id": "{session:bad}",
+      "status": "FAILED",
+      "error": "agent failed on FAIL",
+      "evaluator_results": []
+     },
+     {
+      "scenario_id": "greet",
+      "session_id": "{session:greet}",
+      "status": "COMPLETED",
+      "error": null,
+      "evaluator_results": [
+       {
+        "evaluator_id": "Builtin.Helpfulness",
+        "results": [
+         {
+          "evaluatorId": "Builtin.Helpfulness",
+          "targets": "SESSION"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "id": "R02"
+  },
+  {
+   "why": "Evaluate error is recorded as an SDKError result, not raised (V-15)",
+   "dataset": [
+    {
+     "scenarioId": "greet",
+     "turns": [
+      {
+       "input": "hey"
+      }
+     ]
+    }
+   ],
+   "evaluatorIds": [
+    "Builtin.Helpfulness",
+    "Builtin.Correctness"
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION",
+    "Builtin.Correctness": "SESSION"
+   },
+   "spansByScenario": {
+    "greet": [
+     {
+      "traceId": "00000000000000000000000000000006",
+      "spanId": "b1",
+      "attributes": {}
+     }
+    ]
+   },
+   "evaluateErrors": {
+    "Builtin.Helpfulness": "ThrottlingException"
+   },
+   "expect": {
+    "invocations": {
+     "greet": [
+      "hey"
+     ]
+    },
+    "evaluateCalls": [
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000006",
+          "spanId": "b1",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Correctness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000006",
+          "spanId": "b1",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "scenario_id": "greet",
+      "session_id": "{session:greet}",
+      "status": "COMPLETED",
+      "error": null,
+      "evaluator_results": [
+       {
+        "evaluator_id": "Builtin.Helpfulness",
+        "results": [
+         {
+          "errorCode": "SDKError",
+          "errorMessage": "$any"
+         }
+        ]
+       },
+       {
+        "evaluator_id": "Builtin.Correctness",
+        "results": [
+         {
+          "evaluatorId": "Builtin.Correctness",
+          "targets": "SESSION"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "id": "R03"
+  },
+  {
+   "why": "level lookup failure -> scenario FAILED (V-11)",
+   "dataset": [
+    {
+     "scenarioId": "greet",
+     "turns": [
+      {
+       "input": "hey"
+      }
+     ]
+    }
+   ],
+   "evaluatorIds": [
+    "custom-1"
+   ],
+   "levels": {
+    "custom-1": {
+     "error": "ResourceNotFoundException"
+    }
+   },
+   "spansByScenario": {
+    "greet": [
+     {
+      "traceId": "00000000000000000000000000000006",
+      "spanId": "b1",
+      "attributes": {}
+     }
+    ]
+   },
+   "expect": {
+    "invocations": {
+     "greet": [
+      "hey"
+     ]
+    },
+    "evaluateCalls": [],
+    "result": [
+     {
+      "scenario_id": "greet",
+      "session_id": "{session:greet}",
+      "status": "FAILED",
+      "error": "$any",
+      "evaluator_results": []
+     }
+    ]
+   },
+   "id": "R04"
+  },
+  {
+   "why": "TOOL_CALL evaluator with no tool spans is absent from results",
+   "dataset": [
+    {
+     "scenarioId": "greet",
+     "turns": [
+      {
+       "input": "hey"
+      }
+     ]
+    }
+   ],
+   "evaluatorIds": [
+    "Builtin.ToolSelection"
+   ],
+   "levels": {
+    "Builtin.ToolSelection": "TOOL_CALL"
+   },
+   "spansByScenario": {
+    "greet": [
+     {
+      "traceId": "00000000000000000000000000000006",
+      "spanId": "b1",
+      "attributes": {}
+     }
+    ]
+   },
+   "expect": {
+    "invocations": {
+     "greet": [
+      "hey"
+     ]
+    },
+    "evaluateCalls": [],
+    "result": [
+     {
+      "scenario_id": "greet",
+      "session_id": "{session:greet}",
+      "status": "COMPLETED",
+      "error": null,
+      "evaluator_results": []
+     }
+    ]
+   },
+   "id": "R05"
+  }
+ ]
+}
