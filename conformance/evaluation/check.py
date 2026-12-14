@@ -56,6 +56,6 @@ for suite in SUITES:
     line.append(f"{suite} {len(vectors) - len(fails)}/{len(vectors)}")
     if not quiet:
         for v in fails:
-            print(f"    FAIL {v['id']} [{v['why']}]\n         expected {json.dumps(v['expect'])[:300]}\n         got      {json.dumps(got.get(v['id']))[:300]}")
+            print(f"    FAIL {v['id']} ({', '.join(v['decisions'])}, see spec/evaluation.md) [{v['why']}]\n         expected {json.dumps(v['expect'])[:300]}\n         got      {json.dumps(got.get(v['id']))[:300]}")
 print(f"{label}: {total_pass}/{total} pass  ({', '.join(line)})")
 sys.exit(0 if total_pass == total else 1)

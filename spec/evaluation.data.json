@@ -1,0 +1,209 @@
+{
+ "$comment": "AgentCore Evaluation: values every SDK must use. The rules are in evaluation.md; decision ids (V-xx) there explain how these values are used. Shared tests: conformance/evaluation/.",
+ "specVersion": 1,
+ "constants": {
+  "maxTargetIdsPerRequest": 10,
+  "logGroupTemplate": "/aws/bedrock-agentcore/runtimes/{agentId}-DEFAULT",
+  "levels": [
+   "SESSION",
+   "TRACE",
+   "TOOL_CALL"
+  ],
+  "defaultWait": {
+   "maxWait": 300,
+   "pollInterval": 10
+  },
+  "toolSpanMarkers": [
+   [
+    "gen_ai.operation.name",
+    "execute_tool"
+   ],
+   [
+    "openinference.span.kind",
+    "TOOL"
+   ],
+   [
+    "traceloop.span.kind",
+    "tool"
+   ]
+  ],
+  "runnerSdkErrorCode": "SDKError"
+ },
+ "adot": {
+  "events": {
+   "user": "gen_ai.user.message",
+   "choice": "gen_ai.choice",
+   "assistant": "gen_ai.assistant.message",
+   "tool": "gen_ai.tool.message"
+  },
+  "toolOperation": "execute_tool",
+  "logSeverityNumber": 9,
+  "logFlags": 1,
+  "observedTimeOffsetNs": 100000,
+  "spanDocumentFields": [
+   "resource",
+   "scope",
+   "traceId",
+   "spanId",
+   "parentSpanId",
+   "flags",
+   "name",
+   "kind",
+   "startTimeUnixNano",
+   "endTimeUnixNano",
+   "durationNano",
+   "attributes",
+   "status"
+  ],
+  "logRecordFields": [
+   "resource",
+   "scope",
+   "timeUnixNano",
+   "observedTimeUnixNano",
+   "severityNumber",
+   "severityText",
+   "body",
+   "attributes",
+   "flags",
+   "traceId",
+   "spanId"
+  ]
+ },
+ "passthrough": {
+  "dataPlane": [
+   "Evaluate",
+   "StartBatchEvaluation",
+   "GetBatchEvaluation",
+   "ListBatchEvaluations",
+   "StopBatchEvaluation",
+   "DeleteBatchEvaluation",
+   "StartDatasetGeneration",
+   "GetDatasetGeneration",
+   "ListDatasetGenerations",
+   "DeleteDatasetGeneration"
+  ],
+  "controlPlane": [
+   "CreateEvaluator",
+   "GetEvaluator",
+   "ListEvaluators",
+   "UpdateEvaluator",
+   "DeleteEvaluator",
+   "CreateOnlineEvaluationConfig",
+   "GetOnlineEvaluationConfig",
+   "ListOnlineEvaluationConfigs",
+   "UpdateOnlineEvaluationConfig",
+   "DeleteOnlineEvaluationConfig"
+  ]
+ },
+ "waiters": [
+  {
+   "name": "startBatchEvaluationAndWait",
+   "start": "StartBatchEvaluation",
+   "poll": "GetBatchEvaluation",
+   "id": "batchEvaluationId",
+   "success": [
+    "COMPLETED",
+    "COMPLETED_WITH_ERRORS"
+   ],
+   "failure": [
+    "FAILED",
+    "STOPPED"
+   ],
+   "errorField": "errorDetails"
+  },
+  {
+   "name": "createEvaluatorAndWait",
+   "start": "CreateEvaluator",
+   "poll": "GetEvaluator",
+   "id": "evaluatorId",
+   "success": [
+    "ACTIVE"
+   ],
+   "failure": [
+    "CREATE_FAILED",
+    "UPDATE_FAILED"
+   ],
+   "errorField": "statusReasons"
+  },
+  {
+   "name": "updateEvaluatorAndWait",
+   "start": "UpdateEvaluator",
+   "poll": "GetEvaluator",
+   "id": "evaluatorId",
+   "success": [
+    "ACTIVE"
+   ],
+   "failure": [
+    "CREATE_FAILED",
+    "UPDATE_FAILED"
+   ],
+   "errorField": "statusReasons"
+  },
+  {
+   "name": "createOnlineEvaluationConfigAndWait",
+   "start": "CreateOnlineEvaluationConfig",
+   "poll": "GetOnlineEvaluationConfig",
+   "id": "onlineEvaluationConfigId",
+   "success": [
+    "ACTIVE"
+   ],
+   "failure": [
+    "CREATE_FAILED",
+    "UPDATE_FAILED"
+   ],
+   "errorField": "failureReason"
+  },
+  {
+   "name": "updateOnlineEvaluationConfigAndWait",
+   "start": "UpdateOnlineEvaluationConfig",
+   "poll": "GetOnlineEvaluationConfig",
+   "id": "onlineEvaluationConfigId",
+   "success": [
+    "ACTIVE"
+   ],
+   "failure": [
+    "CREATE_FAILED",
+    "UPDATE_FAILED"
+   ],
+   "errorField": "failureReason"
+  },
+  {
+   "name": "deleteEvaluatorAndWait",
+   "start": "DeleteEvaluator",
+   "poll": "GetEvaluator",
+   "id": "evaluatorId",
+   "deleted": "ResourceNotFoundException"
+  },
+  {
+   "name": "deleteOnlineEvaluationConfigAndWait",
+   "start": "DeleteOnlineEvaluationConfig",
+   "poll": "GetOnlineEvaluationConfig",
+   "id": "onlineEvaluationConfigId",
+   "deleted": "ResourceNotFoundException"
+  }
+ ],
+ "codeEvaluator": {
+  "outputFields": [
+   "value",
+   "label",
+   "explanation",
+   "errorCode",
+   "errorMessage"
+  ],
+  "defaultSchemaVersion": "1.0",
+  "referenceAliases": {
+   "expectedResponse": "expected_response",
+   "expectedTrajectory": "expected_trajectory"
+  }
+ },
+ "errors": {
+  "InvalidArgument": "bad caller input (missing agentId/logGroupName, malformed parameter name)",
+  "InvalidLevel": "evaluator level not in constants.levels",
+  "InvalidConfig": "WaitConfig maxWait or pollInterval < 1",
+  "Failed": "waiter reached a failure status (carries status)",
+  "Timeout": "waiter exceeded maxWait",
+  "ServiceError:<Code>": "AWS service error, code preserved",
+  "InvalidEvent": "code-evaluator Lambda event missing evaluationLevel or evaluationInput.sessionSpans",
+  "InvalidOutput": "code-evaluator function did not return a valid output"
+ }
+}

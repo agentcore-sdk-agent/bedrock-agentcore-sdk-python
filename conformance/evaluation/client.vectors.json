@@ -2,6 +2,10 @@
  "suite": "client",
  "vectors": [
   {
+   "id": "C01",
+   "decisions": [
+    "V-24"
+   ],
    "why": "SESSION evaluator; log group derived from agentId",
    "method": "run",
    "args": {
@@ -103,10 +107,13 @@
       "targets": "SESSION"
      }
     ]
-   },
-   "id": "C01"
+   }
   },
   {
+   "id": "C02",
+   "decisions": [
+    "V-24"
+   ],
    "why": "explicit logGroupName, no agentId",
    "method": "run",
    "args": {
@@ -208,10 +215,13 @@
       "targets": "SESSION"
      }
     ]
-   },
-   "id": "C02"
+   }
   },
   {
+   "id": "C03",
+   "decisions": [
+    "V-24"
+   ],
    "why": "neither agentId nor logGroupName -> InvalidArgument, no calls",
    "method": "run",
    "args": {
@@ -255,10 +265,13 @@
    "expect": {
     "error": "InvalidArgument",
     "calls": []
-   },
-   "id": "C03"
+   }
   },
   {
+   "id": "C04",
+   "decisions": [
+    "V-25"
+   ],
    "why": "no spans collected -> [] and no API calls at all",
    "method": "run",
    "args": {
@@ -279,11 +292,14 @@
     },
     "calls": [],
     "result": []
-   },
-   "id": "C04"
+   }
   },
   {
-   "why": "TRACE: 12 unique traces (first-appearance order, duplicates dropped) -> batches of 10 + 2 (V-10)",
+   "id": "C05",
+   "decisions": [
+    "V-10"
+   ],
+   "why": "TRACE: 12 unique traces (first-appearance order, duplicates dropped) -> batches of 10 + 2",
    "method": "run",
    "args": {
     "evaluatorIds": [
@@ -569,10 +585,13 @@
       ]
      }
     ]
-   },
-   "id": "C05"
+   }
   },
   {
+   "id": "C06",
+   "decisions": [
+    "V-26"
+   ],
    "why": "TRACE with traceId targets only that trace",
    "method": "run",
    "args": {
@@ -682,10 +701,14 @@
       ]
      }
     ]
-   },
-   "id": "C06"
+   }
   },
   {
+   "id": "C07",
+   "decisions": [
+    "V-10",
+    "V-27"
+   ],
    "why": "TOOL_CALL: three tool conventions, empty spanId skipped, 11 ids -> 10 + 1",
    "method": "run",
    "args": {
@@ -1060,10 +1083,13 @@
       ]
      }
     ]
-   },
-   "id": "C07"
+   }
   },
   {
+   "id": "C08",
+   "decisions": [
+    "V-26"
+   ],
    "why": "TOOL_CALL with traceId keeps only that trace's tool spans",
    "method": "run",
    "args": {
@@ -1173,10 +1199,13 @@
       ]
      }
     ]
-   },
-   "id": "C08"
+   }
   },
   {
+   "id": "C09",
+   "decisions": [
+    "V-27"
+   ],
    "why": "TOOL_CALL with no tool spans -> evaluator skipped",
    "method": "run",
    "args": {
@@ -1215,10 +1244,13 @@
      }
     ],
     "result": []
-   },
-   "id": "C09"
+   }
   },
   {
+   "id": "C10",
+   "decisions": [
+    "V-12"
+   ],
    "why": "same evaluator twice -> one level lookup (cache), two evaluations",
    "method": "run",
    "args": {
@@ -1364,11 +1396,15 @@
       "targets": "SESSION"
      }
     ]
-   },
-   "id": "C10"
+   }
   },
   {
-   "why": "reference inputs: assertions + trajectory (session) and string response -> last trace (V-14)",
+   "id": "C11",
+   "decisions": [
+    "V-09",
+    "V-14"
+   ],
+   "why": "reference inputs: assertions + trajectory (session) and string response -> last trace",
    "method": "run",
    "args": {
     "evaluatorIds": [
@@ -1508,10 +1544,13 @@
       "targets": "SESSION"
      }
     ]
-   },
-   "id": "C11"
+   }
   },
   {
+   "id": "C12",
+   "decisions": [
+    "V-14"
+   ],
    "why": "string expectedResponse + traceId -> targets traceId",
    "method": "run",
    "args": {
@@ -1630,10 +1669,13 @@
       "targets": "SESSION"
      }
     ]
-   },
-   "id": "C12"
+   }
   },
   {
+   "id": "C13",
+   "decisions": [
+    "V-14"
+   ],
    "why": "dict expectedResponse -> one entry per trace in dict order",
    "method": "run",
    "args": {
@@ -1765,10 +1807,13 @@
       "targets": "SESSION"
      }
     ]
-   },
-   "id": "C13"
+   }
   },
   {
+   "id": "C14",
+   "decisions": [
+    "V-14"
+   ],
    "why": "string expectedResponse but no trace ids -> no evaluationReferenceInputs key",
    "method": "run",
    "args": {
@@ -1823,11 +1868,14 @@
       "targets": "SESSION"
      }
     ]
-   },
-   "id": "C14"
+   }
   },
   {
-   "why": "level lookup fails -> error, no silent SESSION fallback (V-11; current client falls back)",
+   "id": "C15",
+   "decisions": [
+    "V-11"
+   ],
+   "why": "level lookup fails -> error, no silent SESSION fallback",
    "method": "run",
    "args": {
     "evaluatorIds": [
@@ -1882,10 +1930,13 @@
       }
      }
     ]
-   },
-   "id": "C15"
+   }
   },
   {
+   "id": "C16",
+   "decisions": [
+    "V-13"
+   ],
    "why": "unknown level -> InvalidLevel",
    "method": "run",
    "args": {
@@ -1939,11 +1990,14 @@
       }
      }
     ]
-   },
-   "id": "C16"
+   }
   },
   {
-   "why": "Evaluate service error propagates from client.run (V-15)",
+   "id": "C17",
+   "decisions": [
+    "V-15"
+   ],
+   "why": "Evaluate service error propagates from client.run",
    "method": "run",
    "args": {
     "evaluatorIds": [
@@ -2038,10 +2092,13 @@
       }
      }
     ]
-   },
-   "id": "C17"
+   }
   },
   {
+   "id": "C18",
+   "decisions": [
+    "V-28"
+   ],
    "why": "response without evaluationResults counts as no results",
    "method": "run",
    "args": {
@@ -2139,11 +2196,14 @@
      }
     ],
     "result": []
-   },
-   "id": "C18"
+   }
   },
   {
-   "why": "allow-listed pass-through reaches ListDatasetGenerations (V-23)",
+   "id": "C19",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "allow-listed pass-through reaches ListDatasetGenerations",
    "method": "passthrough",
    "op": "ListDatasetGenerations",
    "args": {
@@ -2168,10 +2228,13 @@
     "result": {
      "datasetGenerations": []
     }
-   },
-   "id": "C19"
+   }
   },
   {
+   "id": "C20",
+   "decisions": [
+    "V-29"
+   ],
    "why": "operations outside the allow-list are rejected (InvokeAgentRuntime)",
    "method": "passthrough",
    "op": "InvokeAgentRuntime",
@@ -2182,8 +2245,7 @@
    "expect": {
     "calls": [],
     "error": "InvalidArgument"
-   },
-   "id": "C20"
+   }
   }
  ]
 }

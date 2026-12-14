@@ -2,7 +2,12 @@
  "suite": "runner",
  "vectors": [
   {
-   "why": "two scenarios, SESSION + TRACE; turn i expectedResponse -> trace i (V-14)",
+   "id": "R01",
+   "decisions": [
+    "V-09",
+    "V-14"
+   ],
+   "why": "two scenarios, SESSION + TRACE; turn i expectedResponse -> trace i",
    "dataset": [
     {
      "scenarioId": "weather",
@@ -316,10 +321,13 @@
       ]
      }
     ]
-   },
-   "id": "R01"
+   }
   },
   {
+   "id": "R02",
+   "decisions": [
+    "V-30"
+   ],
    "why": "invoker raises on a turn -> that scenario FAILED with the error text; others still evaluated",
    "dataset": [
     {
@@ -432,11 +440,14 @@
       ]
      }
     ]
-   },
-   "id": "R02"
+   }
   },
   {
-   "why": "Evaluate error is recorded as an SDKError result, not raised (V-15)",
+   "id": "R03",
+   "decisions": [
+    "V-15"
+   ],
+   "why": "Evaluate error is recorded as an SDKError result, not raised",
    "dataset": [
     {
      "scenarioId": "greet",
@@ -533,11 +544,14 @@
       ]
      }
     ]
-   },
-   "id": "R03"
+   }
   },
   {
-   "why": "level lookup failure -> scenario FAILED (V-11)",
+   "id": "R04",
+   "decisions": [
+    "V-11"
+   ],
+   "why": "level lookup failure -> scenario FAILED",
    "dataset": [
     {
      "scenarioId": "greet",
@@ -581,10 +595,13 @@
       "evaluator_results": []
      }
     ]
-   },
-   "id": "R04"
+   }
   },
   {
+   "id": "R05",
+   "decisions": [
+    "V-27"
+   ],
    "why": "TOOL_CALL evaluator with no tool spans is absent from results",
    "dataset": [
     {
@@ -627,8 +644,7 @@
       "evaluator_results": []
      }
     ]
-   },
-   "id": "R05"
+   }
   }
  ]
 }

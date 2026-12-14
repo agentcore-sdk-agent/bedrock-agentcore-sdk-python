@@ -27,6 +27,7 @@ jobs:
       python: ${{ steps.filter.outputs.python }}
       typescript: ${{ steps.filter.outputs.typescript }}
       rust: ${{ steps.filter.outputs.rust }}
+      spec: ${{ steps.filter.outputs.spec }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -44,6 +45,21 @@ jobs:
             rust:
               - 'rust-sdk/**'
               - '.github/workflows/ci.yml'
+            spec:
+              - 'spec/**'
+              - 'conformance/**'
+              - '.github/workflows/ci.yml'
+
+  spec:
+    name: Spec and shared tests agree
+    needs: changes
+    if: needs.changes.outputs.spec == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 conformance/check_spec.py evaluation
 
   python:
     name: Python SDK

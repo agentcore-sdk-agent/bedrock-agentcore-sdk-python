@@ -2,6 +2,10 @@
  "suite": "code_evaluator",
  "vectors": [
   {
+   "id": "E01",
+   "decisions": [
+    "V-19"
+   ],
    "why": "minimal SESSION event -> defaults",
    "event": {
     "evaluationLevel": "SESSION",
@@ -40,10 +44,13 @@
      "value": 1.0,
      "label": "Pass"
     }
-   },
-   "id": "E01"
+   }
   },
   {
+   "id": "E02",
+   "decisions": [
+    "V-19"
+   ],
    "why": "TRACE event: first traceId becomes target_trace_id",
    "event": {
     "evaluationLevel": "TRACE",
@@ -92,10 +99,13 @@
      "label": "Partial",
      "explanation": "meh"
     }
-   },
-   "id": "E02"
+   }
   },
   {
+   "id": "E03",
+   "decisions": [
+    "V-19"
+   ],
    "why": "TOOL_CALL event: first spanId becomes target_span_id",
    "event": {
     "evaluationLevel": "TOOL_CALL",
@@ -138,10 +148,13 @@
     "response": {
      "label": "Fail"
     }
-   },
-   "id": "E03"
+   }
   },
   {
+   "id": "E04",
+   "decisions": [
+    "V-19"
+   ],
    "why": "reference inputs: camelCase aliases parsed, unknown keys preserved",
    "event": {
     "evaluationLevel": "SESSION",
@@ -224,10 +237,13 @@
     "response": {
      "label": "Pass"
     }
-   },
-   "id": "E04"
+   }
   },
   {
+   "id": "E05",
+   "decisions": [
+    "V-19"
+   ],
    "why": "null evaluationTarget -> no targets",
    "event": {
     "evaluationLevel": "SESSION",
@@ -266,10 +282,13 @@
     "response": {
      "label": "Pass"
     }
-   },
-   "id": "E05"
+   }
   },
   {
+   "id": "E06",
+   "decisions": [
+    "V-19"
+   ],
    "why": "missing evaluationLevel -> InvalidEvent",
    "event": {
     "evaluationInput": {
@@ -288,10 +307,13 @@
    },
    "expect": {
     "error": "InvalidEvent"
-   },
-   "id": "E06"
+   }
   },
   {
+   "id": "E07",
+   "decisions": [
+    "V-19"
+   ],
    "why": "missing evaluationInput -> InvalidEvent",
    "event": {
     "evaluationLevel": "SESSION"
@@ -303,10 +325,13 @@
    },
    "expect": {
     "error": "InvalidEvent"
-   },
-   "id": "E07"
+   }
   },
   {
+   "id": "E08",
+   "decisions": [
+    "V-21"
+   ],
    "why": "no label and no errorCode -> InvalidOutput",
    "event": {
     "evaluationLevel": "SESSION",
@@ -326,10 +351,13 @@
    },
    "expect": {
     "error": "InvalidOutput"
-   },
-   "id": "E08"
+   }
   },
   {
+   "id": "E09",
+   "decisions": [
+    "V-21"
+   ],
    "why": "error response: errorCode without label",
    "event": {
     "evaluationLevel": "SESSION",
@@ -368,10 +396,13 @@
      "errorCode": "VALIDATION_FAILED",
      "errorMessage": "no spans"
     }
-   },
-   "id": "E09"
+   }
   },
   {
+   "id": "E10",
+   "decisions": [
+    "V-21"
+   ],
    "why": "evaluator returns a plain dict instead of an output object -> InvalidOutput",
    "event": {
     "evaluationLevel": "SESSION",
@@ -391,11 +422,14 @@
    },
    "expect": {
     "error": "InvalidOutput"
-   },
-   "id": "E10"
+   }
   },
   {
-   "why": "response omits unset fields: no null errorCode/errorMessage on success (V-20)",
+   "id": "E11",
+   "decisions": [
+    "V-20"
+   ],
+   "why": "response omits unset fields: no null errorCode/errorMessage on success",
    "event": {
     "evaluationLevel": "SESSION",
     "evaluationInput": {
@@ -434,8 +468,7 @@
      "value": 1.0,
      "label": "Pass"
     }
-   },
-   "id": "E11"
+   }
   }
  ]
 }

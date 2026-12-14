@@ -4,6 +4,12 @@
  "vectors": [
   {
    "id": "A01",
+   "decisions": [
+    "V-01",
+    "V-02",
+    "V-05",
+    "V-08"
+   ],
    "why": "single turn: user + choice",
    "input": [
     {
@@ -136,6 +142,9 @@
   },
   {
    "id": "A02",
+   "decisions": [
+    "V-05"
+   ],
    "why": "multi-turn history keeps arrival order",
    "input": [
     {
@@ -292,7 +301,10 @@
   },
   {
    "id": "A03",
-   "why": "choice carrying tool.result is duplicated into output (V-06)",
+   "decisions": [
+    "V-06"
+   ],
+   "why": "choice carrying tool.result is duplicated into output",
    "input": [
     {
      "name": "chat",
@@ -430,6 +442,9 @@
   },
   {
    "id": "A04",
+   "decisions": [
+    "V-06"
+   ],
    "why": "tool message on an LLM span becomes a tool result",
    "input": [
     {
@@ -574,6 +589,9 @@
   },
   {
    "id": "A05",
+   "decisions": [
+    "V-06"
+   ],
    "why": "several choices; tool result attached to the first only",
    "input": [
     {
@@ -735,6 +753,10 @@
   },
   {
    "id": "A06",
+   "decisions": [
+    "V-07",
+    "V-08"
+   ],
    "why": "execute_tool span -> tool log",
    "input": [
     {
@@ -867,6 +889,9 @@
   },
   {
    "id": "A07",
+   "decisions": [
+    "V-07"
+   ],
    "why": "execute_tool: id taken from choice when tool message has none",
    "input": [
     {
@@ -997,7 +1022,10 @@
   },
   {
    "id": "A08",
-   "why": "execute_tool: tool message without content defaults input to '{}' (V-07)",
+   "decisions": [
+    "V-07"
+   ],
+   "why": "execute_tool: tool message without content defaults input to '{}'",
    "input": [
     {
      "name": "execute_tool x",
@@ -1126,6 +1154,9 @@
   },
   {
    "id": "A09",
+   "decisions": [
+    "V-07"
+   ],
    "why": "execute_tool without output -> no tool log",
    "input": [
     {
@@ -1204,6 +1235,9 @@
   },
   {
    "id": "A10",
+   "decisions": [
+    "V-05"
+   ],
    "why": "span without events -> span document only",
    "input": [
     {
@@ -1272,6 +1306,9 @@
   },
   {
    "id": "A11",
+   "decisions": [
+    "V-03"
+   ],
    "why": "root span: parentSpanId is null",
    "input": [
     {
@@ -1332,6 +1369,9 @@
   },
   {
    "id": "A12",
+   "decisions": [
+    "V-05"
+   ],
    "why": "no user input -> no conversation log",
    "input": [
     {
@@ -1426,6 +1466,9 @@
   },
   {
    "id": "A13",
+   "decisions": [
+    "V-05"
+   ],
    "why": "choice without message -> no conversation log",
    "input": [
     {
@@ -1513,6 +1556,9 @@
   },
   {
    "id": "A14",
+   "decisions": [
+    "V-32"
+   ],
    "why": "unicode and emoji pass through unchanged",
    "input": [
     {
@@ -1647,6 +1693,9 @@
   },
   {
    "id": "A15",
+   "decisions": [
+    "V-32"
+   ],
    "why": "attribute value types: int, float, bool, list",
    "input": [
     {
@@ -1739,6 +1788,9 @@
   },
   {
    "id": "A16",
+   "decisions": [
+    "V-01"
+   ],
    "why": "status ERROR, kind CLIENT, flags 0",
    "input": [
     {
@@ -1801,6 +1853,9 @@
   },
   {
    "id": "A17",
+   "decisions": [
+    "V-33"
+   ],
    "why": "no scope, no resource -> empty strings and empty attributes",
    "input": [
     {
@@ -1852,7 +1907,10 @@
   },
   {
    "id": "A18",
-   "why": "ids: uppercase input and short ids are lower-cased and zero-padded (V-03)",
+   "decisions": [
+    "V-03"
+   ],
+   "why": "ids: uppercase input and short ids are lower-cased and zero-padded",
    "input": [
     {
      "name": "pad",
@@ -1914,7 +1972,10 @@
   },
   {
    "id": "A19",
-   "why": "span without context is skipped (V-04)",
+   "decisions": [
+    "V-04"
+   ],
+   "why": "span without context is skipped",
    "input": [
     {
      "name": "lost",
@@ -1946,7 +2007,10 @@
   },
   {
    "id": "A20",
-   "why": "span without timestamps is skipped (V-04)",
+   "decisions": [
+    "V-04"
+   ],
+   "why": "span without timestamps is skipped",
    "input": [
     {
      "name": "untimed",
@@ -1982,6 +2046,9 @@
   },
   {
    "id": "A21",
+   "decisions": [
+    "V-32"
+   ],
    "why": "large payload (64 KiB) is not truncated",
    "input": [
     {
@@ -2114,6 +2181,10 @@
   },
   {
    "id": "A22",
+   "decisions": [
+    "V-02",
+    "V-32"
+   ],
    "why": "full agent trace: agent -> cycle -> chat -> tool -> chat, order preserved",
    "input": [
     {
