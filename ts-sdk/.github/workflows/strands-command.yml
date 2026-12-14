@@ -1,0 +1,39 @@
+name: Strands Command Handler
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      issue_id:
+        description: Issue ID to process (can be issue or PR number)
+        required: true
+        type: string
+      command:
+        description: Strands command to execute
+        required: false
+        type: string
+        default: ''
+      session_id:
+        description: Optional session ID to use
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  id-token: write
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  call:
+    uses: aws/agentcore-devx-devtools/.github/workflows/reusable-strands-command.yml@51d084b0bf4585725bf370f31cd1e30c4dddfd93
+    with:
+      runner: ubuntu
+      issue_id: ${{ inputs.issue_id || format('{0}', github.event.issue.number || github.event.pull_request.number) }}
+      command: ${{ inputs.command || '' }}
+      session_id: ${{ inputs.session_id || '' }}
+    secrets: inherit

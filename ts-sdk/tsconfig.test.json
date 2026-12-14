@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": ["src/**/__tests__/**/*", "tests_integ/**/*"],
+  "exclude": [
+    "src/tools/browser/live-view/BrowserLiveView.tsx",
+    "src/tools/browser/live-view/__tests__/BrowserLiveView.test.tsx"
+  ]
+}
