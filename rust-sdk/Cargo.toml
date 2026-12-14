@@ -1,0 +1,144 @@
+[package]
+name = "bedrock-agentcore"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94.1"
+description = "Amazon Bedrock AgentCore SDK for Rust"
+license = "Apache-2.0"
+repository = "https://github.com/aws/bedrock-agentcore-sdk-rust"
+readme = "README.md"
+keywords = ["aws", "bedrock", "agentcore", "agents"]
+categories = ["api-bindings"]
+include = ["/src/**", "/examples/**", "/tests/**", "/Cargo.toml", "/Cargo.lock", "/README.md", "/CHANGELOG.md", "/LICENSE", "/NOTICE"]
+
+[features]
+default = ["runtime", "identity"]
+identity = [
+    "dep:aws-credential-types",
+    "dep:aws-runtime",
+    "dep:aws-sdk-bedrockagentcore",
+    "dep:aws-smithy-async",
+    "dep:aws-smithy-runtime",
+    "dep:aws-smithy-runtime-api",
+    "dep:aws-smithy-types",
+    "dep:aws-types",
+    "dep:bytes",
+    "dep:futures-core",
+    "dep:http-body-util",
+    "dep:serde_json",
+    "dep:sha2",
+    "tokio/sync",
+    "tokio/time",
+    "dep:tracing",
+]
+runtime = [
+    "dep:axum",
+    "dep:futures-core",
+    "dep:http-body",
+    "dep:serde",
+    "dep:serde_json",
+    "tokio/net",
+    "tokio/signal",
+    "tokio/sync",
+    "tokio/time",
+    "dep:tower-layer",
+    "dep:tower-service",
+    "dep:tracing",
+]
+
+[dependencies]
+aws-credential-types = { version = "1.3", optional = true }
+aws-runtime = { version = "1.10", optional = true }
+aws-sdk-bedrockagentcore = { version = "1.87", default-features = false, features = ["default-https-client", "rt-tokio"], optional = true }
+aws-smithy-async = { version = "1.3", optional = true }
+aws-smithy-runtime = { version = "1.16", features = ["client"], optional = true }
+aws-smithy-types = { version = "1.9", optional = true }
+aws-smithy-runtime-api = { version = "1", features = ["client"], optional = true }
+aws-types = { version = "1", optional = true }
+bytes = { version = "1", optional = true }
+futures-core = { version = "0.3", optional = true }
+http = "1"
+http-body-util = { version = "0.1", optional = true }
+http-body = { version = "1", optional = true }
+axum = { version = "0.8.9", default-features = false, features = ["tokio", "http1", "http2", "json"], optional = true }
+serde = { version = "1", optional = true }
+serde_json = { version = "1", optional = true }
+sha2 = { version = "0.11", optional = true }
+tokio = { version = "1.48", default-features = false, features = ["rt"] }
+tower-layer = { version = "0.3.3", optional = true }
+tower-service = { version = "0.3.3", optional = true }
+tracing = { version = "0.1", optional = true }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+async-stream = "0.3"
+aws-config = { version = "1", features = ["behavior-version-latest"] }
+aws-sdk-bedrockagentcore = { version = "1.87", default-features = false, features = ["test-util"] }
+aws-smithy-http-client = { version = "1", features = ["test-util"] }
+aws-smithy-mocks = "0.3"
+aws-smithy-runtime-api = { version = "1", features = ["client", "test-util"] }
+axum = { version = "0.8.9", default-features = false, features = ["tokio", "http1", "json"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+reqwest = { version = "0.13", default-features = false, features = ["http2", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.48", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "test-util", "time"] }
+tower = { version = "0.5", features = ["util"] }
+tracing = "0.1"
+# The examples write their agents with the Strands Agents SDK. It is not published
+# yet, so it comes from the pull request that adds it. It needs a newer Rust than
+# `rust-version`, which is the minimum of the library only.
+strands = { git = "https://github.com/strands-agents/harness-sdk", rev = "9c5d95105a8660e78b166ca40a7ba99f8d67d0f9" }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
+uuid = "1"
+
+[[example]]
+name = "api-key"
+path = "examples/api_key.rs"
+required-features = ["runtime", "identity"]
+
+[[example]]
+name = "oauth2-m2m"
+path = "examples/oauth2_m2m.rs"
+required-features = ["runtime", "identity"]
+
+[[example]]
+name = "user-federation"
+path = "examples/user_federation.rs"
+required-features = ["runtime", "identity"]
+
+[[example]]
+name = "custom-routes"
+path = "examples/custom_routes.rs"
+required-features = ["runtime"]
+
+[[example]]
+name = "echo"
+required-features = ["runtime"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[[example]]
+name = "background"
+required-features = ["runtime"]
+
+[[example]]
+name = "streaming"
+required-features = ["runtime"]
+
+[[example]]
+name = "warmup"
+required-features = ["runtime"]
+
+[[test]]
+name = "contract"
+required-features = ["runtime"]
+
+[[test]]
+name = "logging"
+required-features = ["runtime"]
+
+[[test]]
+name = "identity"
+required-features = ["runtime", "identity"]
