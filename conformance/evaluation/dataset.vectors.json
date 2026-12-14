@@ -1,0 +1,432 @@
+{
+ "suite": "dataset",
+ "vectors": [
+  {
+   "id": "D01",
+   "decisions": [
+    "V-40",
+    "V-41"
+   ],
+   "why": "JSON file: turns -> predefined, bare input -> one-turn predefined, actor_profile -> simulated; unknown fields ignored",
+   "method": "file",
+   "format": "json",
+   "content": "{\"scenarios\": [{\"scenario_id\": \"weather\", \"turns\": [{\"input\": \"hi\", \"expected_response\": \"hello\"}, {\"input\": {\"city\": \"Paris\"}}], \"expected_trajectory\": [\"get_weather\"], \"assertions\": [\"polite\"], \"metadata\": {\"owner\": \"qa\"}, \"future_field\": 1}, {\"scenario_id\": \"one-shot\", \"input\": \"what time is it?\"}, {\"scenario_id\": \"flyer\", \"actor_profile\": {\"traits\": {\"tone\": \"terse\"}, \"context\": \"frequent flyer\", \"goal\": \"change a flight\"}, \"scenario_description\": \"rebooking\", \"input\": \"I need to change my flight\", \"max_turns\": 4}]}",
+   "expect": {
+    "result": {
+     "scenarios": [
+      {
+       "type": "predefined",
+       "scenarioId": "weather",
+       "turns": [
+        {
+         "input": "hi",
+         "expectedResponse": "hello"
+        },
+        {
+         "input": {
+          "city": "Paris"
+         }
+        }
+       ],
+       "expectedTrajectory": [
+        "get_weather"
+       ],
+       "assertions": [
+        "polite"
+       ],
+       "metadata": {
+        "owner": "qa"
+       }
+      },
+      {
+       "type": "predefined",
+       "scenarioId": "one-shot",
+       "turns": [
+        {
+         "input": "what time is it?"
+        }
+       ]
+      },
+      {
+       "type": "simulated",
+       "scenarioId": "flyer",
+       "scenarioDescription": "rebooking",
+       "actorProfile": {
+        "traits": {
+         "tone": "terse"
+        },
+        "context": "frequent flyer",
+        "goal": "change a flight"
+       },
+       "maxTurns": 4,
+       "input": "I need to change my flight"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "D02",
+   "decisions": [
+    "V-40"
+   ],
+   "why": "JSONL file: one scenario per line, blank lines skipped",
+   "method": "file",
+   "format": "jsonl",
+   "content": "{\"scenario_id\": \"weather\", \"turns\": [{\"input\": \"hi\", \"expected_response\": \"hello\"}, {\"input\": {\"city\": \"Paris\"}}], \"expected_trajectory\": [\"get_weather\"], \"assertions\": [\"polite\"], \"metadata\": {\"owner\": \"qa\"}, \"future_field\": 1}\n{\"scenario_id\": \"one-shot\", \"input\": \"what time is it?\"}\n\n",
+   "expect": {
+    "result": {
+     "scenarios": [
+      {
+       "type": "predefined",
+       "scenarioId": "weather",
+       "turns": [
+        {
+         "input": "hi",
+         "expectedResponse": "hello"
+        },
+        {
+         "input": {
+          "city": "Paris"
+         }
+        }
+       ],
+       "expectedTrajectory": [
+        "get_weather"
+       ],
+       "assertions": [
+        "polite"
+       ],
+       "metadata": {
+        "owner": "qa"
+       }
+      },
+      {
+       "type": "predefined",
+       "scenarioId": "one-shot",
+       "turns": [
+        {
+         "input": "what time is it?"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "D03",
+   "decisions": [
+    "V-41"
+   ],
+   "why": "a simulated scenario's max_turns defaults to 10",
+   "method": "file",
+   "format": "json",
+   "content": "{\"scenarios\": [{\"scenario_id\": \"s\", \"actor_profile\": {\"traits\": {\"tone\": \"terse\"}, \"context\": \"frequent flyer\", \"goal\": \"change a flight\"}}]}",
+   "expect": {
+    "result": {
+     "scenarios": [
+      {
+       "type": "simulated",
+       "scenarioId": "s",
+       "scenarioDescription": "",
+       "actorProfile": {
+        "traits": {
+         "tone": "terse"
+        },
+        "context": "frequent flyer",
+        "goal": "change a flight"
+       },
+       "maxTurns": 10
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "D04",
+   "decisions": [
+    "V-41"
+   ],
+   "why": "both turns and actor_profile -> InvalidDataset",
+   "method": "file",
+   "format": "json",
+   "content": "{\"scenarios\": [{\"scenario_id\": \"x\", \"turns\": [{\"input\": \"a\"}], \"actor_profile\": {\"traits\": {\"tone\": \"terse\"}, \"context\": \"frequent flyer\", \"goal\": \"change a flight\"}}]}",
+   "expect": {
+    "error": "InvalidDataset"
+   }
+  },
+  {
+   "id": "D05",
+   "decisions": [
+    "V-41"
+   ],
+   "why": "none of turns, actor_profile or input -> InvalidDataset",
+   "method": "file",
+   "format": "json",
+   "content": "{\"scenarios\": [{\"scenario_id\": \"x\", \"assertions\": [\"a\"]}]}",
+   "expect": {
+    "error": "InvalidDataset"
+   }
+  },
+  {
+   "id": "D06",
+   "decisions": [
+    "V-42"
+   ],
+   "why": "no scenarios -> InvalidDataset",
+   "method": "file",
+   "format": "json",
+   "content": "{\"scenarios\": []}",
+   "expect": {
+    "error": "InvalidDataset"
+   }
+  },
+  {
+   "id": "D07",
+   "decisions": [
+    "V-42"
+   ],
+   "why": "duplicate scenario ids -> InvalidDataset",
+   "method": "file",
+   "format": "json",
+   "content": "{\"scenarios\": [{\"scenario_id\": \"x\", \"input\": \"a\"}, {\"scenario_id\": \"x\", \"input\": \"b\"}]}",
+   "expect": {
+    "error": "InvalidDataset"
+   }
+  },
+  {
+   "id": "D08",
+   "decisions": [
+    "V-42"
+   ],
+   "why": "empty turns -> InvalidDataset",
+   "method": "file",
+   "format": "json",
+   "content": "{\"scenarios\": [{\"scenario_id\": \"x\", \"turns\": []}]}",
+   "expect": {
+    "error": "InvalidDataset"
+   }
+  },
+  {
+   "id": "D09",
+   "decisions": [
+    "V-42"
+   ],
+   "why": "max_turns below 1 -> InvalidDataset",
+   "method": "file",
+   "format": "json",
+   "content": "{\"scenarios\": [{\"scenario_id\": \"x\", \"actor_profile\": {\"traits\": {\"tone\": \"terse\"}, \"context\": \"frequent flyer\", \"goal\": \"change a flight\"}, \"max_turns\": 0}]}",
+   "expect": {
+    "error": "InvalidDataset"
+   }
+  },
+  {
+   "id": "D10",
+   "decisions": [
+    "V-42"
+   ],
+   "why": "missing scenario_id -> InvalidDataset",
+   "method": "file",
+   "format": "json",
+   "content": "{\"scenarios\": [{\"input\": \"a\"}]}",
+   "expect": {
+    "error": "InvalidDataset"
+   }
+  },
+  {
+   "id": "D11",
+   "decisions": [
+    "V-43"
+   ],
+   "why": "service dataset: GetDataset (DRAFT when no version), then download the JSONL file",
+   "method": "service",
+   "args": {
+    "datasetId": "ds-1"
+   },
+   "responses": {
+    "GetDataset": [
+     {
+      "datasetId": "ds-1",
+      "status": "ACTIVE",
+      "downloadUrl": "https://example-bucket.s3.amazonaws.com/ds-1.jsonl"
+     }
+    ]
+   },
+   "downloads": {
+    "https://example-bucket.s3.amazonaws.com/ds-1.jsonl": "{\"scenario_id\": \"weather\", \"turns\": [{\"input\": \"hi\", \"expected_response\": \"hello\"}, {\"input\": {\"city\": \"Paris\"}}], \"expected_trajectory\": [\"get_weather\"], \"assertions\": [\"polite\"], \"metadata\": {\"owner\": \"qa\"}, \"future_field\": 1}\n{\"scenario_id\": \"one-shot\", \"input\": \"what time is it?\"}"
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "GetDataset",
+      "params": {
+       "datasetId": "ds-1"
+      }
+     }
+    ],
+    "downloads": [
+     "https://example-bucket.s3.amazonaws.com/ds-1.jsonl"
+    ],
+    "result": {
+     "scenarios": [
+      {
+       "type": "predefined",
+       "scenarioId": "weather",
+       "turns": [
+        {
+         "input": "hi",
+         "expectedResponse": "hello"
+        },
+        {
+         "input": {
+          "city": "Paris"
+         }
+        }
+       ],
+       "expectedTrajectory": [
+        "get_weather"
+       ],
+       "assertions": [
+        "polite"
+       ],
+       "metadata": {
+        "owner": "qa"
+       }
+      },
+      {
+       "type": "predefined",
+       "scenarioId": "one-shot",
+       "turns": [
+        {
+         "input": "what time is it?"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "D12",
+   "decisions": [
+    "V-43"
+   ],
+   "why": "service dataset with a version id passes datasetVersion",
+   "method": "service",
+   "args": {
+    "datasetId": "ds-1",
+    "versionId": "3"
+   },
+   "responses": {
+    "GetDataset": [
+     {
+      "datasetId": "ds-1",
+      "status": "ACTIVE",
+      "downloadUrl": "https://example-bucket.s3.amazonaws.com/ds-1.jsonl"
+     }
+    ]
+   },
+   "downloads": {
+    "https://example-bucket.s3.amazonaws.com/ds-1.jsonl": "{\"scenario_id\": \"one-shot\", \"input\": \"what time is it?\"}"
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "GetDataset",
+      "params": {
+       "datasetId": "ds-1",
+       "datasetVersion": "3"
+      }
+     }
+    ],
+    "downloads": [
+     "https://example-bucket.s3.amazonaws.com/ds-1.jsonl"
+    ],
+    "result": {
+     "scenarios": [
+      {
+       "type": "predefined",
+       "scenarioId": "one-shot",
+       "turns": [
+        {
+         "input": "what time is it?"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "D13",
+   "decisions": [
+    "V-43"
+   ],
+   "why": "no downloadUrl -> InvalidDataset, nothing downloaded",
+   "method": "service",
+   "args": {
+    "datasetId": "ds-1"
+   },
+   "responses": {
+    "GetDataset": [
+     {
+      "datasetId": "ds-1",
+      "status": "CREATING"
+     }
+    ]
+   },
+   "downloads": {},
+   "expect": {
+    "calls": [
+     {
+      "op": "GetDataset",
+      "params": {
+       "datasetId": "ds-1"
+      }
+     }
+    ],
+    "downloads": [],
+    "error": "InvalidDataset"
+   }
+  },
+  {
+   "id": "D14",
+   "decisions": [
+    "V-43"
+   ],
+   "why": "download fails -> DownloadFailed",
+   "method": "service",
+   "args": {
+    "datasetId": "ds-1"
+   },
+   "responses": {
+    "GetDataset": [
+     {
+      "datasetId": "ds-1",
+      "downloadUrl": "https://example-bucket.s3.amazonaws.com/ds-1.jsonl"
+     }
+    ]
+   },
+   "downloads": {
+    "https://example-bucket.s3.amazonaws.com/ds-1.jsonl": {
+     "status": 403
+    }
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "GetDataset",
+      "params": {
+       "datasetId": "ds-1"
+      }
+     }
+    ],
+    "downloads": [
+     "https://example-bucket.s3.amazonaws.com/ds-1.jsonl"
+    ],
+    "error": "DownloadFailed"
+   }
+  }
+ ]
+}

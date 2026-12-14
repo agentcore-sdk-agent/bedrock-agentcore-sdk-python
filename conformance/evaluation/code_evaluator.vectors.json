@@ -26,19 +26,15 @@
    },
    "expect": {
     "input": {
-     "evaluation_level": "SESSION",
-     "session_spans": [
+     "evaluationLevel": "SESSION",
+     "sessionSpans": [
       {
        "traceId": "00000000000000000000000000000001",
        "spanId": "s1"
       }
      ],
-     "target_trace_id": null,
-     "target_span_id": null,
-     "schema_version": "1.0",
-     "evaluator_id": null,
-     "evaluator_name": null,
-     "reference_inputs": []
+     "schemaVersion": "1.0",
+     "referenceInputs": []
     },
     "response": {
      "value": 1.0,
@@ -80,19 +76,18 @@
    },
    "expect": {
     "input": {
-     "evaluation_level": "TRACE",
-     "session_spans": [
+     "evaluationLevel": "TRACE",
+     "sessionSpans": [
       {
        "traceId": "00000000000000000000000000000001",
        "spanId": "s1"
       }
      ],
-     "target_trace_id": "00000000000000000000000000000001",
-     "target_span_id": null,
-     "schema_version": "1.0",
-     "evaluator_id": "ev-1",
-     "evaluator_name": "tone",
-     "reference_inputs": []
+     "targetTraceId": "00000000000000000000000000000001",
+     "schemaVersion": "1.0",
+     "evaluatorId": "ev-1",
+     "evaluatorName": "tone",
+     "referenceInputs": []
     },
     "response": {
      "value": 0.5,
@@ -131,19 +126,16 @@
    },
    "expect": {
     "input": {
-     "evaluation_level": "TOOL_CALL",
-     "session_spans": [
+     "evaluationLevel": "TOOL_CALL",
+     "sessionSpans": [
       {
        "traceId": "00000000000000000000000000000001",
        "spanId": "s1"
       }
      ],
-     "target_trace_id": null,
-     "target_span_id": "s1",
-     "schema_version": "1.0",
-     "evaluator_id": null,
-     "evaluator_name": null,
-     "reference_inputs": []
+     "targetSpanId": "s1",
+     "schemaVersion": "1.0",
+     "referenceInputs": []
     },
     "response": {
      "label": "Fail"
@@ -198,26 +190,22 @@
    },
    "expect": {
     "input": {
-     "evaluation_level": "SESSION",
-     "session_spans": [
+     "evaluationLevel": "SESSION",
+     "sessionSpans": [
       {
        "traceId": "00000000000000000000000000000001",
        "spanId": "s1"
       }
      ],
-     "target_trace_id": null,
-     "target_span_id": null,
-     "schema_version": "2.0",
-     "evaluator_id": null,
-     "evaluator_name": null,
-     "reference_inputs": [
+     "schemaVersion": "2.0",
+     "referenceInputs": [
       {
        "context": {
         "spanContext": {
          "sessionId": "s"
         }
        },
-       "expected_response": {
+       "expectedResponse": {
         "text": "Sunny"
        },
        "assertions": [
@@ -225,7 +213,7 @@
          "text": "polite"
         }
        ],
-       "expected_trajectory": {
+       "expectedTrajectory": {
         "toolNames": [
          "get_weather"
         ]
@@ -265,19 +253,15 @@
    },
    "expect": {
     "input": {
-     "evaluation_level": "SESSION",
-     "session_spans": [
+     "evaluationLevel": "SESSION",
+     "sessionSpans": [
       {
        "traceId": "00000000000000000000000000000001",
        "spanId": "s1"
       }
      ],
-     "target_trace_id": null,
-     "target_span_id": null,
-     "schema_version": "1.0",
-     "evaluator_id": null,
-     "evaluator_name": null,
-     "reference_inputs": []
+     "schemaVersion": "1.0",
+     "referenceInputs": []
     },
     "response": {
      "label": "Pass"
@@ -378,19 +362,15 @@
    },
    "expect": {
     "input": {
-     "evaluation_level": "SESSION",
-     "session_spans": [
+     "evaluationLevel": "SESSION",
+     "sessionSpans": [
       {
        "traceId": "00000000000000000000000000000001",
        "spanId": "s1"
       }
      ],
-     "target_trace_id": null,
-     "target_span_id": null,
-     "schema_version": "1.0",
-     "evaluator_id": null,
-     "evaluator_name": null,
-     "reference_inputs": []
+     "schemaVersion": "1.0",
+     "referenceInputs": []
     },
     "response": {
      "errorCode": "VALIDATION_FAILED",
@@ -450,19 +430,15 @@
    "strictNulls": true,
    "expect": {
     "input": {
-     "evaluation_level": "SESSION",
-     "session_spans": [
+     "evaluationLevel": "SESSION",
+     "sessionSpans": [
       {
        "traceId": "00000000000000000000000000000001",
        "spanId": "s1"
       }
      ],
-     "target_trace_id": null,
-     "target_span_id": null,
-     "schema_version": "1.0",
-     "evaluator_id": null,
-     "evaluator_name": null,
-     "reference_inputs": []
+     "schemaVersion": "1.0",
+     "referenceInputs": []
     },
     "response": {
      "value": 1.0,

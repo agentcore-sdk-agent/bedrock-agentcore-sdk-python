@@ -1,0 +1,2016 @@
+{
+ "suite": "batch",
+ "vectors": [
+  {
+   "id": "B01",
+   "decisions": [
+    "V-53",
+    "V-54",
+    "V-55",
+    "V-56"
+   ],
+   "why": "two scenarios: one StartBatchEvaluation with every session, its ground truth and the overall time range; then poll to COMPLETED",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "weather",
+      "turns": [
+       {
+        "input": "hi",
+        "expectedResponse": "hello"
+       },
+       {
+        "input": "and tomorrow?"
+       }
+      ],
+      "assertions": [
+       "polite"
+      ],
+      "expectedTrajectory": [
+       "get_weather"
+      ]
+     },
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationName": "nightly",
+      "status": "IN_PROGRESS",
+      "createdAt": "2026-01-01T01:00:00Z"
+     },
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationName": "nightly",
+      "status": "COMPLETED",
+      "createdAt": "2026-01-01T01:00:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "invocations": {
+     "weather": [
+      "hi",
+      "and tomorrow?"
+     ],
+     "plain": [
+      "hey"
+     ]
+    },
+    "calls": [
+     {
+      "op": "StartBatchEvaluation",
+      "params": {
+       "batchEvaluationName": "nightly",
+       "evaluators": [
+        {
+         "evaluatorId": "Builtin.Helpfulness"
+        },
+        {
+         "evaluatorId": "Builtin.Correctness"
+        }
+       ],
+       "dataSourceConfig": {
+        "cloudWatchLogs": {
+         "serviceNames": [
+          "weather-agent"
+         ],
+         "logGroupNames": [
+          "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+         ],
+         "filterConfig": {
+          "timeRange": {
+           "startTime": "2026-01-01T00:00:00Z",
+           "endTime": "2026-01-01T00:00:03Z"
+          },
+          "sessionIds": [
+           "{session:weather}",
+           "{session:plain}"
+          ]
+         }
+        }
+       },
+       "evaluationMetadata": {
+        "sessionMetadata": [
+         {
+          "sessionId": "{session:weather}",
+          "testScenarioId": "weather",
+          "groundTruth": {
+           "inline": {
+            "assertions": [
+             {
+              "text": "polite"
+             }
+            ],
+            "expectedTrajectory": {
+             "toolNames": [
+              "get_weather"
+             ]
+            },
+            "turns": [
+             {
+              "input": {
+               "prompt": "hi"
+              },
+              "expectedResponse": {
+               "text": "hello"
+              }
+             },
+             {
+              "input": {
+               "prompt": "and tomorrow?"
+              }
+             }
+            ]
+           }
+          }
+         },
+         {
+          "sessionId": "{session:plain}",
+          "testScenarioId": "plain",
+          "groundTruth": {
+           "inline": {
+            "turns": [
+             {
+              "input": {
+               "prompt": "hey"
+              }
+             }
+            ]
+           }
+          }
+         }
+        ]
+       }
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     }
+    ],
+    "sleeps": [
+     30
+    ],
+    "result": {
+     "batchEvaluationId": "be-1",
+     "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1",
+     "batchEvaluationName": "nightly",
+     "status": "COMPLETED",
+     "createdAt": "2026-01-01T01:00:00Z",
+     "agentInvocationFailures": []
+    }
+   }
+  },
+  {
+   "id": "B02",
+   "decisions": [
+    "V-56",
+    "V-57"
+   ],
+   "why": "a structured turn input becomes a compact JSON prompt, non-ASCII characters unescaped",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "paris",
+      "turns": [
+       {
+        "input": {
+         "city": "Paris",
+         "unit": "°C"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationName": "nightly",
+      "status": "COMPLETED",
+      "createdAt": "2026-01-01T01:00:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartBatchEvaluation",
+      "params": {
+       "batchEvaluationName": "nightly",
+       "evaluators": [
+        {
+         "evaluatorId": "Builtin.Helpfulness"
+        },
+        {
+         "evaluatorId": "Builtin.Correctness"
+        }
+       ],
+       "dataSourceConfig": {
+        "cloudWatchLogs": {
+         "serviceNames": [
+          "weather-agent"
+         ],
+         "logGroupNames": [
+          "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+         ],
+         "filterConfig": {
+          "timeRange": {
+           "startTime": "2026-01-01T00:00:00Z",
+           "endTime": "2026-01-01T00:00:01Z"
+          },
+          "sessionIds": [
+           "{session:paris}"
+          ]
+         }
+        }
+       },
+       "evaluationMetadata": {
+        "sessionMetadata": [
+         {
+          "sessionId": "{session:paris}",
+          "testScenarioId": "paris",
+          "groundTruth": {
+           "inline": {
+            "turns": [
+             {
+              "input": {
+               "prompt": "{\"city\":\"Paris\",\"unit\":\"°C\"}"
+              }
+             }
+            ]
+           }
+          }
+         }
+        ]
+       }
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "B03",
+   "decisions": [
+    "V-53"
+   ],
+   "why": "the CloudWatch ingestion delay is waited once, before StartBatchEvaluation",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 45
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationName": "nightly",
+      "status": "COMPLETED",
+      "createdAt": "2026-01-01T01:00:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "sleeps": [
+     45
+    ]
+   }
+  },
+  {
+   "id": "B04",
+   "decisions": [
+    "V-53",
+    "V-58"
+   ],
+   "why": "failed scenarios are reported, not submitted; only the others are evaluated",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "bad",
+      "turns": [
+       {
+        "input": "FAIL"
+       }
+      ]
+     },
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationName": "nightly",
+      "status": "COMPLETED",
+      "createdAt": "2026-01-01T01:00:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartBatchEvaluation",
+      "params": {
+       "batchEvaluationName": "nightly",
+       "evaluators": [
+        {
+         "evaluatorId": "Builtin.Helpfulness"
+        },
+        {
+         "evaluatorId": "Builtin.Correctness"
+        }
+       ],
+       "dataSourceConfig": {
+        "cloudWatchLogs": {
+         "serviceNames": [
+          "weather-agent"
+         ],
+         "logGroupNames": [
+          "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+         ],
+         "filterConfig": {
+          "timeRange": {
+           "startTime": "2026-01-01T00:00:02Z",
+           "endTime": "2026-01-01T00:00:03Z"
+          },
+          "sessionIds": [
+           "{session:plain}"
+          ]
+         }
+        }
+       },
+       "evaluationMetadata": {
+        "sessionMetadata": [
+         {
+          "sessionId": "{session:plain}",
+          "testScenarioId": "plain",
+          "groundTruth": {
+           "inline": {
+            "turns": [
+             {
+              "input": {
+               "prompt": "hey"
+              }
+             }
+            ]
+           }
+          }
+         }
+        ]
+       }
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     }
+    ],
+    "result": {
+     "batchEvaluationId": "be-1",
+     "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1",
+     "batchEvaluationName": "nightly",
+     "status": "COMPLETED",
+     "createdAt": "2026-01-01T01:00:00Z",
+     "agentInvocationFailures": [
+      {
+       "scenarioId": "bad",
+       "errorMessage": "agent failed on FAIL"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "B05",
+   "decisions": [
+    "V-53"
+   ],
+   "why": "every scenario failed -> AllScenariosFailed, no service call",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "bad",
+      "turns": [
+       {
+        "input": "FAIL"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {},
+   "expect": {
+    "calls": [],
+    "error": "AllScenariosFailed"
+   }
+  },
+  {
+   "id": "B06",
+   "decisions": [
+    "V-54",
+    "V-56"
+   ],
+   "why": "optional fields sent only when set; no ground truth -> no groundTruth key",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "onlineEvaluation",
+     "onlineEvaluationConfigArn": "arn:oec",
+     "useInvocationTimeRange": false
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30,
+    "description": "nightly run",
+    "kmsKeyArn": "arn:kms",
+    "tags": {
+     "team": "qa"
+    }
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "simulated",
+      "scenarioId": "s",
+      "scenarioDescription": "",
+      "actorProfile": {
+       "traits": {
+        "tone": "terse"
+       },
+       "context": "frequent flyer",
+       "goal": "change a flight"
+      },
+      "maxTurns": 1,
+      "input": "q"
+     }
+    ]
+   },
+   "actor": {
+    "acts": [
+     {
+      "message": null,
+      "stop": true,
+      "stopReason": "goal_completed"
+     }
+    ]
+   },
+   "agentReplies": [
+    "a"
+   ],
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationName": "nightly",
+      "status": "COMPLETED",
+      "createdAt": "2026-01-01T01:00:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartBatchEvaluation",
+      "params": {
+       "batchEvaluationName": "nightly",
+       "evaluators": [
+        {
+         "evaluatorId": "Builtin.Helpfulness"
+        },
+        {
+         "evaluatorId": "Builtin.Correctness"
+        }
+       ],
+       "dataSourceConfig": {
+        "onlineEvaluationConfigSource": {
+         "onlineEvaluationConfigArn": "arn:oec"
+        }
+       },
+       "evaluationMetadata": {
+        "sessionMetadata": [
+         {
+          "sessionId": "{session:s}",
+          "testScenarioId": "s"
+         }
+        ]
+       },
+       "description": "nightly run",
+       "kmsKeyArn": "arn:kms",
+       "tags": {
+        "team": "qa"
+       }
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "B07",
+   "decisions": [
+    "V-55"
+   ],
+   "why": "online evaluation source with the invocation time range",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "onlineEvaluation",
+     "onlineEvaluationConfigArn": "arn:oec"
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationName": "nightly",
+      "status": "COMPLETED",
+      "createdAt": "2026-01-01T01:00:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartBatchEvaluation",
+      "params": {
+       "batchEvaluationName": "nightly",
+       "evaluators": [
+        {
+         "evaluatorId": "Builtin.Helpfulness"
+        },
+        {
+         "evaluatorId": "Builtin.Correctness"
+        }
+       ],
+       "dataSourceConfig": {
+        "onlineEvaluationConfigSource": {
+         "onlineEvaluationConfigArn": "arn:oec",
+         "sessionFilterConfig": {
+          "startTime": "2026-01-01T00:00:00Z",
+          "endTime": "2026-01-01T00:00:01Z"
+         }
+        }
+       },
+       "evaluationMetadata": {
+        "sessionMetadata": [
+         {
+          "sessionId": "{session:plain}",
+          "testScenarioId": "plain",
+          "groundTruth": {
+           "inline": {
+            "turns": [
+             {
+              "input": {
+               "prompt": "hey"
+              }
+             }
+            ]
+           }
+          }
+         }
+        ]
+       }
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "B08",
+   "decisions": [
+    "V-58"
+   ],
+   "why": "sessions and failures are listed in dataset order, whatever order the scenarios finish in",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 5,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "invokeDelays": {
+    "slow": 0.6,
+    "slow-bad": 0.45,
+    "medium": 0.3
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "slow",
+      "turns": [
+       {
+        "input": "go"
+       }
+      ]
+     },
+     {
+      "type": "predefined",
+      "scenarioId": "slow-bad",
+      "turns": [
+       {
+        "input": "FAIL"
+       }
+      ]
+     },
+     {
+      "type": "predefined",
+      "scenarioId": "medium",
+      "turns": [
+       {
+        "input": "go"
+       }
+      ]
+     },
+     {
+      "type": "predefined",
+      "scenarioId": "fast",
+      "turns": [
+       {
+        "input": "go"
+       }
+      ]
+     },
+     {
+      "type": "predefined",
+      "scenarioId": "fast-bad",
+      "turns": [
+       {
+        "input": "FAIL"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationName": "nightly",
+      "status": "COMPLETED",
+      "createdAt": "2026-01-01T01:00:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartBatchEvaluation",
+      "params": {
+       "batchEvaluationName": "nightly",
+       "evaluators": [
+        {
+         "evaluatorId": "Builtin.Helpfulness"
+        },
+        {
+         "evaluatorId": "Builtin.Correctness"
+        }
+       ],
+       "dataSourceConfig": "$any",
+       "evaluationMetadata": {
+        "sessionMetadata": [
+         {
+          "sessionId": "{session:slow}",
+          "testScenarioId": "slow",
+          "groundTruth": {
+           "inline": {
+            "turns": [
+             {
+              "input": {
+               "prompt": "go"
+              }
+             }
+            ]
+           }
+          }
+         },
+         {
+          "sessionId": "{session:medium}",
+          "testScenarioId": "medium",
+          "groundTruth": {
+           "inline": {
+            "turns": [
+             {
+              "input": {
+               "prompt": "go"
+              }
+             }
+            ]
+           }
+          }
+         },
+         {
+          "sessionId": "{session:fast}",
+          "testScenarioId": "fast",
+          "groundTruth": {
+           "inline": {
+            "turns": [
+             {
+              "input": {
+               "prompt": "go"
+              }
+             }
+            ]
+           }
+          }
+         }
+        ]
+       }
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     }
+    ],
+    "result": {
+     "batchEvaluationId": "be-1",
+     "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1",
+     "batchEvaluationName": "nightly",
+     "status": "COMPLETED",
+     "createdAt": "2026-01-01T01:00:00Z",
+     "agentInvocationFailures": [
+      {
+       "scenarioId": "slow-bad",
+       "errorMessage": "agent failed on FAIL"
+      },
+      {
+       "scenarioId": "fast-bad",
+       "errorMessage": "agent failed on FAIL"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "B09",
+   "decisions": [
+    "V-59"
+   ],
+   "why": "FAILED is terminal: the result is returned, not raised",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationName": "nightly",
+      "status": "FAILED",
+      "createdAt": "2026-01-01T01:00:00Z",
+      "errorDetails": [
+       "quota"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "sleeps": [],
+    "result": {
+     "batchEvaluationId": "be-1",
+     "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1",
+     "batchEvaluationName": "nightly",
+     "status": "FAILED",
+     "createdAt": "2026-01-01T01:00:00Z",
+     "agentInvocationFailures": [],
+     "errorDetails": [
+      "quota"
+     ]
+    }
+   }
+  },
+  {
+   "id": "B10",
+   "decisions": [
+    "V-59"
+   ],
+   "why": "PENDING and STOPPING keep polling; STOPPED is returned",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationName": "nightly",
+      "status": "PENDING",
+      "createdAt": "2026-01-01T01:00:00Z"
+     },
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationName": "nightly",
+      "status": "STOPPING",
+      "createdAt": "2026-01-01T01:00:00Z"
+     },
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationName": "nightly",
+      "status": "STOPPED",
+      "createdAt": "2026-01-01T01:00:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     "$any",
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     }
+    ],
+    "sleeps": [
+     30,
+     30
+    ],
+    "result": {
+     "batchEvaluationId": "be-1",
+     "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1",
+     "batchEvaluationName": "nightly",
+     "status": "STOPPED",
+     "createdAt": "2026-01-01T01:00:00Z",
+     "agentInvocationFailures": []
+    }
+   }
+  },
+  {
+   "id": "B11",
+   "decisions": [
+    "V-59"
+   ],
+   "why": "an unknown status -> UnknownStatus",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationName": "nightly",
+      "status": "MYSTERY",
+      "createdAt": "2026-01-01T01:00:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "error": "UnknownStatus"
+   }
+  },
+  {
+   "id": "B12",
+   "decisions": [
+    "V-59"
+   ],
+   "why": "timeout is checked before each poll: polls at t=0,30,60,90,120, then Timeout",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationName": "nightly",
+      "status": "IN_PROGRESS",
+      "createdAt": "2026-01-01T01:00:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     "$any",
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     }
+    ],
+    "sleeps": [
+     30,
+     30,
+     30,
+     30,
+     30
+    ],
+    "error": "Timeout",
+    "message": "Polling timeout exceeded (120s) for batch evaluation be-1"
+   }
+  },
+  {
+   "id": "B13",
+   "decisions": [
+    "V-59"
+   ],
+   "why": "a GetBatchEvaluation error -> ServiceError",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "error": "ThrottlingException"
+     }
+    ]
+   },
+   "expect": {
+    "error": "ServiceError:ThrottlingException"
+   }
+  },
+  {
+   "id": "B14",
+   "decisions": [
+    "V-59"
+   ],
+   "why": "a StartBatchEvaluation error -> ServiceError",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "error": "ValidationException"
+     }
+    ]
+   },
+   "expect": {
+    "error": "ServiceError:ValidationException"
+   }
+  },
+  {
+   "id": "B15",
+   "decisions": [
+    "V-60"
+   ],
+   "why": "result: response fields, summaries and insights; outputDataConfig from outputConfig.cloudWatchConfig",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationName": "nightly",
+      "status": "COMPLETED_WITH_ERRORS",
+      "createdAt": "2026-01-01T01:00:00Z",
+      "updatedAt": "2026-01-01T01:05:00Z",
+      "description": "d",
+      "kmsKeyArn": "arn:kms",
+      "evaluationResults": {
+       "numberOfSessionsCompleted": 2,
+       "numberOfSessionsFailed": 0,
+       "totalNumberOfSessions": 2,
+       "evaluatorSummaries": [
+        {
+         "evaluatorId": "Builtin.Helpfulness",
+         "statistics": {
+          "averageScore": 0.75
+         },
+         "totalEvaluated": 2,
+         "totalFailed": 0
+        }
+       ]
+      },
+      "insightResults": [
+       {
+        "type": "FAILURE",
+        "name": "Wrong tool",
+        "affectedSessionCount": 1,
+        "rootCauses": [
+         {
+          "name": "Ambiguous tool names",
+          "suggestedFix": "Rename",
+          "affectedSessionCount": 1,
+          "sampleSessions": [
+           {
+            "sessionId": "s1",
+            "findings": [
+             {
+              "description": "called get_time",
+              "targetId": "sp1",
+              "targetType": "SPAN_ID",
+              "confidence": 0.9
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "outputConfig": {
+       "cloudWatchConfig": {
+        "logGroupName": "/aws/eval/results",
+        "logStreamName": "be-1"
+       }
+      }
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "batchEvaluationId": "be-1",
+     "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1",
+     "batchEvaluationName": "nightly",
+     "status": "COMPLETED_WITH_ERRORS",
+     "createdAt": "2026-01-01T01:00:00Z",
+     "agentInvocationFailures": [],
+     "updatedAt": "2026-01-01T01:05:00Z",
+     "description": "d",
+     "kmsKeyArn": "arn:kms",
+     "evaluationResults": {
+      "numberOfSessionsCompleted": 2,
+      "numberOfSessionsFailed": 0,
+      "totalNumberOfSessions": 2,
+      "evaluatorSummaries": [
+       {
+        "evaluatorId": "Builtin.Helpfulness",
+        "statistics": {
+         "averageScore": 0.75
+        },
+        "totalEvaluated": 2,
+        "totalFailed": 0
+       }
+      ]
+     },
+     "insightResults": [
+      {
+       "type": "FAILURE",
+       "name": "Wrong tool",
+       "affectedSessionCount": 1,
+       "rootCauses": [
+        {
+         "name": "Ambiguous tool names",
+         "suggestedFix": "Rename",
+         "affectedSessionCount": 1,
+         "sampleSessions": [
+          {
+           "sessionId": "s1",
+           "findings": [
+            {
+             "description": "called get_time",
+             "targetId": "sp1",
+             "targetType": "SPAN_ID",
+             "confidence": 0.9
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "outputDataConfig": {
+      "logGroupName": "/aws/eval/results",
+      "logStreamName": "be-1"
+     }
+    }
+   }
+  },
+  {
+   "id": "B16",
+   "decisions": [
+    "V-61"
+   ],
+   "why": "pollingTimeoutSeconds not above pollingIntervalSeconds -> InvalidConfig before any call",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 30,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {},
+   "expect": {
+    "calls": [],
+    "invocations": {},
+    "error": "InvalidConfig"
+   }
+  },
+  {
+   "id": "B17",
+   "decisions": [
+    "V-61"
+   ],
+   "why": "maxConcurrentScenarios 0 -> InvalidConfig before any call",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 0,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {},
+   "expect": {
+    "calls": [],
+    "invocations": {},
+    "error": "InvalidConfig"
+   }
+  },
+  {
+   "id": "B18",
+   "decisions": [
+    "V-61"
+   ],
+   "why": "no evaluators -> InvalidConfig before any call",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {},
+   "expect": {
+    "calls": [],
+    "invocations": {},
+    "error": "InvalidConfig"
+   }
+  },
+  {
+   "id": "B19",
+   "decisions": [
+    "V-61"
+   ],
+   "why": "two service names -> InvalidConfig before any call",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "a",
+      "b"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {},
+   "expect": {
+    "calls": [],
+    "invocations": {},
+    "error": "InvalidConfig"
+   }
+  },
+  {
+   "id": "B20",
+   "decisions": [
+    "V-61"
+   ],
+   "why": "six log groups -> InvalidConfig before any call",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/lg0",
+      "/lg1",
+      "/lg2",
+      "/lg3",
+      "/lg4",
+      "/lg5"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {},
+   "expect": {
+    "calls": [],
+    "invocations": {},
+    "error": "InvalidConfig"
+   }
+  },
+  {
+   "id": "B21",
+   "decisions": [
+    "V-61"
+   ],
+   "why": "negative ingestion delay -> InvalidConfig before any call",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": -1
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {},
+   "expect": {
+    "calls": [],
+    "invocations": {},
+    "error": "InvalidConfig"
+   }
+  },
+  {
+   "id": "B22",
+   "decisions": [
+    "V-62"
+   ],
+   "why": "events: read from the head, follow nextForwardToken until it repeats; non-JSON events skipped",
+   "method": "fetchEvents",
+   "outputDataConfig": {
+    "logGroupName": "/aws/eval/results",
+    "logStreamName": "be-1"
+   },
+   "responses": {
+    "GetLogEvents": [
+     {
+      "events": [
+       {
+        "message": "{\"gen_ai.evaluation.name\": \"Builtin.Helpfulness\", \"gen_ai.evaluation.score.value\": 1.0}"
+       },
+       {
+        "message": "plain text"
+       }
+      ],
+      "nextForwardToken": "f1"
+     },
+     {
+      "events": [
+       {
+        "message": "{\"gen_ai.evaluation.name\": \"Builtin.Correctness\", \"gen_ai.evaluation.score.value\": 0.5}"
+       }
+      ],
+      "nextForwardToken": "f2"
+     },
+     {
+      "events": [],
+      "nextForwardToken": "f2"
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "GetLogEvents",
+      "params": {
+       "logGroupName": "/aws/eval/results",
+       "logStreamName": "be-1",
+       "startFromHead": true
+      }
+     },
+     {
+      "op": "GetLogEvents",
+      "params": {
+       "logGroupName": "/aws/eval/results",
+       "logStreamName": "be-1",
+       "nextToken": "f1"
+      }
+     },
+     {
+      "op": "GetLogEvents",
+      "params": {
+       "logGroupName": "/aws/eval/results",
+       "logStreamName": "be-1",
+       "nextToken": "f2"
+      }
+     }
+    ],
+    "result": [
+     {
+      "gen_ai.evaluation.name": "Builtin.Helpfulness",
+      "gen_ai.evaluation.score.value": 1.0
+     },
+     {
+      "gen_ai.evaluation.name": "Builtin.Correctness",
+      "gen_ai.evaluation.score.value": 0.5
+     }
+    ]
+   }
+  },
+  {
+   "id": "B23",
+   "decisions": [
+    "V-62"
+   ],
+   "why": "no outputDataConfig -> InvalidArgument",
+   "method": "fetchEvents",
+   "outputDataConfig": null,
+   "responses": {},
+   "expect": {
+    "calls": [],
+    "error": "InvalidArgument"
+   }
+  },
+  {
+   "id": "B24",
+   "decisions": [
+    "V-62"
+   ],
+   "why": "log stream not there yet -> NotFound",
+   "method": "fetchEvents",
+   "outputDataConfig": {
+    "logGroupName": "/aws/eval/results",
+    "logStreamName": "be-1"
+   },
+   "responses": {
+    "GetLogEvents": [
+     {
+      "error": "ResourceNotFoundException"
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "GetLogEvents",
+      "params": {
+       "logGroupName": "/aws/eval/results",
+       "logStreamName": "be-1",
+       "startFromHead": true
+      }
+     }
+    ],
+    "error": "NotFound"
+   }
+  }
+ ]
+}

@@ -4,7 +4,8 @@
   {
    "id": "C01",
    "decisions": [
-    "V-24"
+    "V-24",
+    "V-38"
    ],
    "why": "SESSION evaluator; log group derived from agentId",
    "method": "run",
@@ -52,7 +53,10 @@
    "expect": {
     "collector": {
      "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
-     "sessionId": "sess-1"
+     "sessionId": "sess-1",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
     },
     "calls": [
      {
@@ -160,7 +164,10 @@
    "expect": {
     "collector": {
      "logGroupName": "/custom/lg",
-     "sessionId": "sess-1"
+     "sessionId": "sess-1",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
     },
     "calls": [
      {
@@ -288,7 +295,10 @@
    "expect": {
     "collector": {
      "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
-     "sessionId": "s"
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
     },
     "calls": [],
     "result": []
@@ -381,7 +391,10 @@
    "expect": {
     "collector": {
      "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
-     "sessionId": "s"
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
     },
     "calls": [
      {
@@ -639,7 +652,10 @@
    "expect": {
     "collector": {
      "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
-     "sessionId": "s"
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
     },
     "calls": [
      {
@@ -821,7 +837,10 @@
    "expect": {
     "collector": {
      "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
-     "sessionId": "s"
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
     },
     "calls": [
      {
@@ -1137,7 +1156,10 @@
    "expect": {
     "collector": {
      "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
-     "sessionId": "s"
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
     },
     "calls": [
      {
@@ -1233,7 +1255,10 @@
    "expect": {
     "collector": {
      "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
-     "sessionId": "s"
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
     },
     "calls": [
      {
@@ -1298,7 +1323,10 @@
    "expect": {
     "collector": {
      "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
-     "sessionId": "s"
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
     },
     "calls": [
      {
@@ -1459,7 +1487,10 @@
    "expect": {
     "collector": {
      "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
-     "sessionId": "s"
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
     },
     "calls": [
      {
@@ -1601,7 +1632,10 @@
    "expect": {
     "collector": {
      "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
-     "sessionId": "s"
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
     },
     "calls": [
      {
@@ -1728,7 +1762,10 @@
    "expect": {
     "collector": {
      "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
-     "sessionId": "s"
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
     },
     "calls": [
      {
@@ -1838,7 +1875,10 @@
    "expect": {
     "collector": {
      "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
-     "sessionId": "s"
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
     },
     "calls": [
      {
@@ -2146,7 +2186,10 @@
    "expect": {
     "collector": {
      "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
-     "sessionId": "s"
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
     },
     "calls": [
      {
@@ -2240,6 +2283,96 @@
    "op": "InvokeAgentRuntime",
    "args": {
     "agentRuntimeArn": "arn"
+   },
+   "responses": {},
+   "expect": {
+    "calls": [],
+    "error": "InvalidArgument"
+   }
+  },
+  {
+   "id": "C21",
+   "decisions": [
+    "V-23",
+    "V-31"
+   ],
+   "why": "DatasetClient pass-through, called with snake_case keyword arguments in Python",
+   "method": "passthrough",
+   "client": "DatasetClient",
+   "op": "ListDatasets",
+   "args": {
+    "maxResults": 5
+   },
+   "pyArgs": {
+    "max_results": 5
+   },
+   "responses": {
+    "ListDatasets": [
+     {
+      "datasets": []
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "ListDatasets",
+      "params": {
+       "maxResults": 5
+      }
+     }
+    ],
+    "result": {
+     "datasets": []
+    }
+   }
+  },
+  {
+   "id": "C22",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "RecommendationClient pass-through",
+   "method": "passthrough",
+   "client": "RecommendationClient",
+   "op": "GetRecommendation",
+   "args": {
+    "recommendationId": "r-1"
+   },
+   "responses": {
+    "GetRecommendation": [
+     {
+      "recommendationId": "r-1",
+      "status": "COMPLETED"
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "GetRecommendation",
+      "params": {
+       "recommendationId": "r-1"
+      }
+     }
+    ],
+    "result": {
+     "recommendationId": "r-1",
+     "status": "COMPLETED"
+    }
+   }
+  },
+  {
+   "id": "C23",
+   "decisions": [
+    "V-29"
+   ],
+   "why": "each client exposes only its own operations (Evaluate is not a DatasetClient operation)",
+   "method": "passthrough",
+   "client": "DatasetClient",
+   "op": "Evaluate",
+   "args": {
+    "evaluatorId": "x"
    },
    "responses": {},
    "expect": {

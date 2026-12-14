@@ -1,0 +1,1202 @@
+{
+ "suite": "collector",
+ "vectors": [
+  {
+   "id": "K01",
+   "decisions": [
+    "V-35",
+    "V-36"
+   ],
+   "why": "queries aws/spans then the agent's log group with the session filter and a 60 s end buffer; results merged and sorted by endTimeUnixNano",
+   "args": {
+    "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+    "sessionId": "sess-1",
+    "startTime": "2026-01-01T00:00:00Z",
+    "endTime": "2026-01-01T00:10:00Z",
+    "maxWaitSeconds": 300,
+    "pollIntervalSeconds": 30
+   },
+   "responses": {
+    "StartQuery": [
+     {
+      "queryId": "q1"
+     },
+     {
+      "queryId": "q2"
+     }
+    ],
+    "GetQueryResults": [
+     {
+      "status": "Complete",
+      "results": [
+       [
+        {
+         "field": "@timestamp",
+         "value": "2026-01-01 00:00:01.000"
+        },
+        {
+         "field": "@message",
+         "value": "{\"scope\": {\"name\": \"strands\"}, \"traceId\": \"t1\", \"spanId\": \"a\", \"endTimeUnixNano\": 300}"
+        }
+       ],
+       [
+        {
+         "field": "@timestamp",
+         "value": "2026-01-01 00:00:01.000"
+        },
+        {
+         "field": "@message",
+         "value": "{\"scope\": {\"name\": \"strands\"}, \"traceId\": \"t1\", \"spanId\": \"b\", \"endTimeUnixNano\": 100}"
+        }
+       ]
+      ],
+      "statistics": {
+       "recordsMatched": 2
+      }
+     },
+     {
+      "status": "Complete",
+      "results": [
+       [
+        {
+         "field": "@timestamp",
+         "value": "2026-01-01 00:00:01.000"
+        },
+        {
+         "field": "@message",
+         "value": "{\"scope\": {\"name\": \"strands\"}, \"traceId\": \"t1\", \"spanId\": \"c\", \"endTimeUnixNano\": 200}"
+        }
+       ]
+      ],
+      "statistics": {
+       "recordsMatched": 1
+      }
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "aws/spans",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q2"
+      }
+     }
+    ],
+    "sleeps": [],
+    "result": [
+     {
+      "scope": {
+       "name": "strands"
+      },
+      "traceId": "t1",
+      "spanId": "b",
+      "endTimeUnixNano": 100
+     },
+     {
+      "scope": {
+       "name": "strands"
+      },
+      "traceId": "t1",
+      "spanId": "c",
+      "endTimeUnixNano": 200
+     },
+     {
+      "scope": {
+       "name": "strands"
+      },
+      "traceId": "t1",
+      "spanId": "a",
+      "endTimeUnixNano": 300
+     }
+    ]
+   }
+  },
+  {
+   "id": "K02",
+   "decisions": [
+    "V-36"
+   ],
+   "why": "non-JSON @message rows are skipped; a span without endTimeUnixNano sorts first",
+   "args": {
+    "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+    "sessionId": "sess-1",
+    "startTime": "2026-01-01T00:00:00Z",
+    "endTime": "2026-01-01T00:10:00Z",
+    "maxWaitSeconds": 300,
+    "pollIntervalSeconds": 30
+   },
+   "responses": {
+    "StartQuery": [
+     {
+      "queryId": "q1"
+     },
+     {
+      "queryId": "q2"
+     }
+    ],
+    "GetQueryResults": [
+     {
+      "status": "Complete",
+      "results": [
+       [
+        {
+         "field": "@timestamp",
+         "value": "2026-01-01 00:00:01.000"
+        },
+        {
+         "field": "@message",
+         "value": "not json"
+        }
+       ],
+       [
+        {
+         "field": "@timestamp",
+         "value": "2026-01-01 00:00:01.000"
+        },
+        {
+         "field": "@message",
+         "value": "{\"scope\": {\"name\": \"strands\"}, \"traceId\": \"t1\", \"spanId\": \"a\", \"endTimeUnixNano\": 300}"
+        }
+       ]
+      ],
+      "statistics": {
+       "recordsMatched": 2
+      }
+     },
+     {
+      "status": "Complete",
+      "results": [
+       [
+        {
+         "field": "@timestamp",
+         "value": "2026-01-01 00:00:01.000"
+        },
+        {
+         "field": "@message",
+         "value": "{\"scope\": {}, \"traceId\": \"t1\", \"spanId\": \"x\"}"
+        }
+       ]
+      ],
+      "statistics": {
+       "recordsMatched": 1
+      }
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "aws/spans",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q2"
+      }
+     }
+    ],
+    "sleeps": [],
+    "result": [
+     {
+      "scope": {},
+      "traceId": "t1",
+      "spanId": "x"
+     },
+     {
+      "scope": {
+       "name": "strands"
+      },
+      "traceId": "t1",
+      "spanId": "a",
+      "endTimeUnixNano": 300
+     }
+    ]
+   }
+  },
+  {
+   "id": "K03",
+   "decisions": [
+    "V-37"
+   ],
+   "why": "query results polled with exponential backoff until Complete",
+   "args": {
+    "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+    "sessionId": "sess-1",
+    "startTime": "2026-01-01T00:00:00Z",
+    "endTime": "2026-01-01T00:10:00Z",
+    "maxWaitSeconds": 300,
+    "pollIntervalSeconds": 30
+   },
+   "responses": {
+    "StartQuery": [
+     {
+      "queryId": "q1"
+     },
+     {
+      "queryId": "q2"
+     }
+    ],
+    "GetQueryResults": [
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Complete",
+      "results": [
+       [
+        {
+         "field": "@timestamp",
+         "value": "2026-01-01 00:00:01.000"
+        },
+        {
+         "field": "@message",
+         "value": "{\"scope\": {\"name\": \"strands\"}, \"traceId\": \"t1\", \"spanId\": \"a\", \"endTimeUnixNano\": 300}"
+        }
+       ]
+      ],
+      "statistics": {
+       "recordsMatched": 1
+      }
+     },
+     {
+      "status": "Complete",
+      "results": [],
+      "statistics": {
+       "recordsMatched": 0
+      }
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "aws/spans",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q2"
+      }
+     }
+    ],
+    "sleeps": [
+     0.5,
+     1.0
+    ],
+    "result": [
+     {
+      "scope": {
+       "name": "strands"
+      },
+      "traceId": "t1",
+      "spanId": "a",
+      "endTimeUnixNano": 300
+     }
+    ]
+   }
+  },
+  {
+   "id": "K04",
+   "decisions": [
+    "V-37"
+   ],
+   "why": "a query still running after 30 attempts contributes nothing (backoff capped at 5 s); the other log group still counts",
+   "args": {
+    "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+    "sessionId": "sess-1",
+    "startTime": "2026-01-01T00:00:00Z",
+    "endTime": "2026-01-01T00:10:00Z",
+    "maxWaitSeconds": 300,
+    "pollIntervalSeconds": 30
+   },
+   "responses": {
+    "StartQuery": [
+     {
+      "queryId": "q1"
+     },
+     {
+      "queryId": "q2"
+     }
+    ],
+    "GetQueryResults": [
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Running"
+     },
+     {
+      "status": "Complete",
+      "results": [
+       [
+        {
+         "field": "@timestamp",
+         "value": "2026-01-01 00:00:01.000"
+        },
+        {
+         "field": "@message",
+         "value": "{\"scope\": {\"name\": \"strands\"}, \"traceId\": \"t1\", \"spanId\": \"c\", \"endTimeUnixNano\": 200}"
+        }
+       ]
+      ],
+      "statistics": {
+       "recordsMatched": 1
+      }
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "aws/spans",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q2"
+      }
+     }
+    ],
+    "sleeps": [
+     0.5,
+     1.0,
+     2.0,
+     4.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0,
+     5.0
+    ],
+    "result": [
+     {
+      "scope": {
+       "name": "strands"
+      },
+      "traceId": "t1",
+      "spanId": "c",
+      "endTimeUnixNano": 200
+     }
+    ]
+   }
+  },
+  {
+   "id": "K05",
+   "decisions": [
+    "V-37"
+   ],
+   "why": "a Failed query or a StartQuery error contributes nothing, without raising (maxWait below pollInterval: one round only)",
+   "args": {
+    "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+    "sessionId": "sess-1",
+    "startTime": "2026-01-01T00:00:00Z",
+    "endTime": "2026-01-01T00:10:00Z",
+    "maxWaitSeconds": 20,
+    "pollIntervalSeconds": 30
+   },
+   "responses": {
+    "StartQuery": [
+     {
+      "queryId": "q1"
+     },
+     {
+      "error": "AccessDeniedException"
+     }
+    ],
+    "GetQueryResults": [
+     {
+      "status": "Failed"
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "aws/spans",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     }
+    ],
+    "sleeps": [],
+    "result": []
+   }
+  },
+  {
+   "id": "K06",
+   "decisions": [
+    "V-38"
+   ],
+   "why": "no spans yet: wait pollInterval and query again",
+   "args": {
+    "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+    "sessionId": "sess-1",
+    "startTime": "2026-01-01T00:00:00Z",
+    "endTime": "2026-01-01T00:10:00Z",
+    "maxWaitSeconds": 300,
+    "pollIntervalSeconds": 30
+   },
+   "responses": {
+    "StartQuery": [
+     {
+      "queryId": "q1"
+     },
+     {
+      "queryId": "q2"
+     },
+     {
+      "queryId": "q3"
+     },
+     {
+      "queryId": "q4"
+     }
+    ],
+    "GetQueryResults": [
+     {
+      "status": "Complete",
+      "results": [],
+      "statistics": {
+       "recordsMatched": 0
+      }
+     },
+     {
+      "status": "Complete",
+      "results": [],
+      "statistics": {
+       "recordsMatched": 0
+      }
+     },
+     {
+      "status": "Complete",
+      "results": [],
+      "statistics": {
+       "recordsMatched": 0
+      }
+     },
+     {
+      "status": "Complete",
+      "results": [
+       [
+        {
+         "field": "@timestamp",
+         "value": "2026-01-01 00:00:01.000"
+        },
+        {
+         "field": "@message",
+         "value": "{\"scope\": {\"name\": \"strands\"}, \"traceId\": \"t1\", \"spanId\": \"a\", \"endTimeUnixNano\": 300}"
+        }
+       ]
+      ],
+      "statistics": {
+       "recordsMatched": 1
+      }
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "aws/spans",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q2"
+      }
+     },
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "aws/spans",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q3"
+      }
+     },
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q4"
+      }
+     }
+    ],
+    "sleeps": [
+     30
+    ],
+    "result": [
+     {
+      "scope": {
+       "name": "strands"
+      },
+      "traceId": "t1",
+      "spanId": "a",
+      "endTimeUnixNano": 300
+     }
+    ]
+   }
+  },
+  {
+   "id": "K07",
+   "decisions": [
+    "V-38"
+   ],
+   "why": "never any spans: stop when the next wait would pass maxWait, and return no spans",
+   "args": {
+    "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+    "sessionId": "sess-1",
+    "startTime": "2026-01-01T00:00:00Z",
+    "endTime": "2026-01-01T00:10:00Z",
+    "maxWaitSeconds": 60,
+    "pollIntervalSeconds": 30
+   },
+   "responses": {
+    "StartQuery": [
+     {
+      "queryId": "q"
+     }
+    ],
+    "GetQueryResults": [
+     {
+      "status": "Complete",
+      "results": [],
+      "statistics": {
+       "recordsMatched": 0
+      }
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "aws/spans",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q"
+      }
+     },
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q"
+      }
+     },
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "aws/spans",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q"
+      }
+     },
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q"
+      }
+     },
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "aws/spans",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q"
+      }
+     },
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q"
+      }
+     }
+    ],
+    "sleeps": [
+     30,
+     30
+    ],
+    "result": []
+   }
+  },
+  {
+   "id": "K08",
+   "decisions": [
+    "V-39"
+   ],
+   "why": "quotes and backslashes in the session id are escaped in the query",
+   "args": {
+    "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+    "sessionId": "a\"b\\c",
+    "startTime": "2026-01-01T00:00:00Z",
+    "endTime": "2026-01-01T00:10:00Z",
+    "maxWaitSeconds": 300,
+    "pollIntervalSeconds": 30
+   },
+   "responses": {
+    "StartQuery": [
+     {
+      "queryId": "q1"
+     },
+     {
+      "queryId": "q2"
+     }
+    ],
+    "GetQueryResults": [
+     {
+      "status": "Complete",
+      "results": [
+       [
+        {
+         "field": "@timestamp",
+         "value": "2026-01-01 00:00:01.000"
+        },
+        {
+         "field": "@message",
+         "value": "{\"scope\": {\"name\": \"strands\"}, \"traceId\": \"t1\", \"spanId\": \"a\", \"endTimeUnixNano\": 300}"
+        }
+       ]
+      ],
+      "statistics": {
+       "recordsMatched": 1
+      }
+     },
+     {
+      "status": "Complete",
+      "results": [],
+      "statistics": {
+       "recordsMatched": 0
+      }
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "aws/spans",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"a\\\"b\\\\c\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"a\\\"b\\\\c\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q2"
+      }
+     }
+    ],
+    "sleeps": [],
+    "result": [
+     {
+      "scope": {
+       "name": "strands"
+      },
+      "traceId": "t1",
+      "spanId": "a",
+      "endTimeUnixNano": 300
+     }
+    ]
+   }
+  }
+ ]
+}

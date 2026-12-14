@@ -27,7 +27,9 @@
     "tool"
    ]
   ],
-  "runnerSdkErrorCode": "SDKError"
+  "runnerSdkErrorCode": "SDKError",
+  "defaultRegion": "us-west-2",
+  "runLookBackSeconds": 604800
  },
  "adot": {
   "events": {
@@ -70,30 +72,55 @@
   ]
  },
  "passthrough": {
-  "dataPlane": [
-   "Evaluate",
-   "StartBatchEvaluation",
-   "GetBatchEvaluation",
-   "ListBatchEvaluations",
-   "StopBatchEvaluation",
-   "DeleteBatchEvaluation",
-   "StartDatasetGeneration",
-   "GetDatasetGeneration",
-   "ListDatasetGenerations",
-   "DeleteDatasetGeneration"
-  ],
-  "controlPlane": [
-   "CreateEvaluator",
-   "GetEvaluator",
-   "ListEvaluators",
-   "UpdateEvaluator",
-   "DeleteEvaluator",
-   "CreateOnlineEvaluationConfig",
-   "GetOnlineEvaluationConfig",
-   "ListOnlineEvaluationConfigs",
-   "UpdateOnlineEvaluationConfig",
-   "DeleteOnlineEvaluationConfig"
-  ]
+  "EvaluationClient": {
+   "dataPlane": [
+    "Evaluate",
+    "StartBatchEvaluation",
+    "GetBatchEvaluation",
+    "ListBatchEvaluations",
+    "StopBatchEvaluation",
+    "DeleteBatchEvaluation",
+    "StartDatasetGeneration",
+    "GetDatasetGeneration",
+    "ListDatasetGenerations",
+    "DeleteDatasetGeneration"
+   ],
+   "controlPlane": [
+    "CreateEvaluator",
+    "GetEvaluator",
+    "ListEvaluators",
+    "UpdateEvaluator",
+    "DeleteEvaluator",
+    "CreateOnlineEvaluationConfig",
+    "GetOnlineEvaluationConfig",
+    "ListOnlineEvaluationConfigs",
+    "UpdateOnlineEvaluationConfig",
+    "DeleteOnlineEvaluationConfig"
+   ]
+  },
+  "DatasetClient": {
+   "controlPlane": [
+    "CreateDataset",
+    "GetDataset",
+    "ListDatasets",
+    "UpdateDataset",
+    "DeleteDataset",
+    "CreateDatasetVersion",
+    "ListDatasetVersions",
+    "AddDatasetExamples",
+    "UpdateDatasetExamples",
+    "DeleteDatasetExamples",
+    "ListDatasetExamples"
+   ]
+  },
+  "RecommendationClient": {
+   "dataPlane": [
+    "StartRecommendation",
+    "GetRecommendation",
+    "ListRecommendations",
+    "DeleteRecommendation"
+   ]
+  }
  },
  "waiters": [
   {
@@ -109,7 +136,8 @@
     "FAILED",
     "STOPPED"
    ],
-   "errorField": "errorDetails"
+   "errorField": "errorDetails",
+   "client": "EvaluationClient"
   },
   {
    "name": "createEvaluatorAndWait",
@@ -123,7 +151,8 @@
     "CREATE_FAILED",
     "UPDATE_FAILED"
    ],
-   "errorField": "statusReasons"
+   "errorField": "statusReasons",
+   "client": "EvaluationClient"
   },
   {
    "name": "updateEvaluatorAndWait",
@@ -137,7 +166,8 @@
     "CREATE_FAILED",
     "UPDATE_FAILED"
    ],
-   "errorField": "statusReasons"
+   "errorField": "statusReasons",
+   "client": "EvaluationClient"
   },
   {
    "name": "createOnlineEvaluationConfigAndWait",
@@ -151,7 +181,8 @@
     "CREATE_FAILED",
     "UPDATE_FAILED"
    ],
-   "errorField": "failureReason"
+   "errorField": "failureReason",
+   "client": "EvaluationClient"
   },
   {
    "name": "updateOnlineEvaluationConfigAndWait",
@@ -165,21 +196,132 @@
     "CREATE_FAILED",
     "UPDATE_FAILED"
    ],
-   "errorField": "failureReason"
+   "errorField": "failureReason",
+   "client": "EvaluationClient"
   },
   {
    "name": "deleteEvaluatorAndWait",
    "start": "DeleteEvaluator",
    "poll": "GetEvaluator",
    "id": "evaluatorId",
-   "deleted": "ResourceNotFoundException"
+   "deleted": "ResourceNotFoundException",
+   "client": "EvaluationClient"
   },
   {
    "name": "deleteOnlineEvaluationConfigAndWait",
    "start": "DeleteOnlineEvaluationConfig",
    "poll": "GetOnlineEvaluationConfig",
    "id": "onlineEvaluationConfigId",
-   "deleted": "ResourceNotFoundException"
+   "deleted": "ResourceNotFoundException",
+   "client": "EvaluationClient"
+  },
+  {
+   "client": "DatasetClient",
+   "name": "createDatasetAndWait",
+   "start": "CreateDataset",
+   "poll": "GetDataset",
+   "id": "datasetId",
+   "success": [
+    "ACTIVE"
+   ],
+   "failure": [
+    "CREATE_FAILED"
+   ],
+   "errorField": "statusReasons"
+  },
+  {
+   "client": "DatasetClient",
+   "name": "createDatasetVersionAndWait",
+   "start": "CreateDatasetVersion",
+   "poll": "GetDataset",
+   "id": "datasetId",
+   "success": [
+    "ACTIVE"
+   ],
+   "failure": [
+    "UPDATE_FAILED"
+   ],
+   "errorField": "statusReasons",
+   "then": "GetDataset with datasetId and the started datasetVersion; return that response"
+  },
+  {
+   "client": "DatasetClient",
+   "name": "addExamplesAndWait",
+   "start": "AddDatasetExamples",
+   "poll": "GetDataset",
+   "id": "datasetId",
+   "success": [
+    "ACTIVE"
+   ],
+   "failure": [
+    "UPDATE_FAILED"
+   ],
+   "errorField": "statusReasons"
+  },
+  {
+   "client": "DatasetClient",
+   "name": "updateExamplesAndWait",
+   "start": "UpdateDatasetExamples",
+   "poll": "GetDataset",
+   "id": "datasetId",
+   "success": [
+    "ACTIVE"
+   ],
+   "failure": [
+    "UPDATE_FAILED"
+   ],
+   "errorField": "statusReasons"
+  },
+  {
+   "client": "DatasetClient",
+   "name": "deleteExamplesAndWait",
+   "start": "DeleteDatasetExamples",
+   "poll": "GetDataset",
+   "id": "datasetId",
+   "success": [
+    "ACTIVE"
+   ],
+   "failure": [
+    "UPDATE_FAILED"
+   ],
+   "errorField": "statusReasons"
+  },
+  {
+   "client": "DatasetClient",
+   "name": "deleteDatasetAndWait",
+   "start": "DeleteDataset",
+   "poll": "GetDataset",
+   "id": "datasetId",
+   "deleted": "ResourceNotFoundException",
+   "failure": [
+    "DELETE_FAILED"
+   ],
+   "errorField": "statusReasons",
+   "whenParam": {
+    "datasetVersion": {
+     "success": [
+      "ACTIVE"
+     ],
+     "failure": [
+      "UPDATE_FAILED"
+     ],
+     "returns": "poll response"
+    }
+   }
+  },
+  {
+   "client": "RecommendationClient",
+   "name": "startRecommendationAndWait",
+   "start": "StartRecommendation",
+   "poll": "GetRecommendation",
+   "id": "recommendationId",
+   "success": [
+    "COMPLETED"
+   ],
+   "failure": [
+    "FAILED"
+   ],
+   "errorField": "recommendationResult"
   }
  ],
  "codeEvaluator": {
@@ -199,11 +341,138 @@
  "errors": {
   "InvalidArgument": "bad caller input (missing agentId/logGroupName, malformed parameter name)",
   "InvalidLevel": "evaluator level not in constants.levels",
-  "InvalidConfig": "WaitConfig maxWait or pollInterval < 1",
+  "InvalidConfig": "a configuration value is out of range (WaitConfig, batch run config, data source)",
   "Failed": "waiter reached a failure status (carries status)",
   "Timeout": "waiter exceeded maxWait",
   "ServiceError:<Code>": "AWS service error, code preserved",
   "InvalidEvent": "code-evaluator Lambda event missing evaluationLevel or evaluationInput.sessionSpans",
-  "InvalidOutput": "code-evaluator function did not return a valid output"
+  "InvalidOutput": "code-evaluator function did not return a valid output",
+  "InvalidDataset": "a dataset file, service dataset or scenario breaks the dataset rules",
+  "DownloadFailed": "a service dataset's download URL could not be read",
+  "AllScenariosFailed": "batch runner: every scenario failed during agent invocation",
+  "UnknownStatus": "batch runner: GetBatchEvaluation returned a status that is neither running nor terminal",
+  "NotFound": "a CloudWatch log stream to read does not exist (yet)"
+ },
+ "waiterMessages": {
+  "timeout": "Did not reach {statuses} within {maxWait} seconds",
+  "statusJoin": " or ",
+  "deleteTimeout": "Resource was not deleted within {maxWait} seconds"
+ },
+ "collector": {
+  "spansLogGroup": "aws/spans",
+  "query": "fields @timestamp, @message\n| filter attributes.session.id = \"{sessionId}\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc",
+  "endTimeBufferSeconds": 60,
+  "defaults": {
+   "maxWaitSeconds": 300,
+   "pollIntervalSeconds": 30
+  },
+  "runDefaults": {
+   "maxWaitSeconds": 60,
+   "pollIntervalSeconds": 2
+  },
+  "queryPolling": {
+   "maxAttempts": 30,
+   "initialBackoffSeconds": 0.5,
+   "maxBackoffSeconds": 5.0
+  },
+  "maxQueryResults": 10000
+ },
+ "datasets": {
+  "jsonlExtension": ".jsonl",
+  "scenarioFields": {
+   "predefined": [
+    "scenario_id",
+    "turns",
+    "input",
+    "expected_trajectory",
+    "assertions",
+    "metadata"
+   ],
+   "turn": [
+    "input",
+    "expected_response"
+   ],
+   "simulated": [
+    "scenario_id",
+    "scenario_description",
+    "actor_profile",
+    "input",
+    "max_turns",
+    "assertions",
+    "metadata"
+   ],
+   "actorProfile": [
+    "traits",
+    "context",
+    "goal"
+   ]
+  },
+  "defaultMaxTurns": 10
+ },
+ "scenarios": {
+  "sessionIdTemplate": "{scenarioId}-{uuid4}",
+  "greetings": [
+   "hi! how can I help you today?",
+   "hello! what can I assist you with?",
+   "hi there! how may I help you?",
+   "good day! what can I do for you?",
+   "hello! what would you like to know?"
+  ],
+  "actorResponseFields": [
+   "reasoning",
+   "stop",
+   "message"
+  ],
+  "stopReasons": [
+   "goal_completed",
+   "max_turns"
+  ],
+  "builtInPromptFile": "evaluation.simulator-prompt.j2",
+  "promptVariables": [
+   "actor_profile",
+   "scenario_description",
+   "output_schema"
+  ]
+ },
+ "onDemandRunner": {
+  "defaults": {
+   "evaluationDelaySeconds": 180,
+   "maxConcurrentScenarios": 5
+  }
+ },
+ "batchRunner": {
+  "defaults": {
+   "maxConcurrentScenarios": 5,
+   "pollingTimeoutSeconds": 1800,
+   "pollingIntervalSeconds": 30,
+   "ingestionDelaySeconds": 180
+  },
+  "runningStatuses": [
+   "PENDING",
+   "IN_PROGRESS",
+   "STOPPING"
+  ],
+  "terminalStatuses": [
+   "COMPLETED",
+   "COMPLETED_WITH_ERRORS",
+   "FAILED",
+   "STOPPED",
+   "DELETING"
+  ],
+  "successStatuses": [
+   "COMPLETED",
+   "COMPLETED_WITH_ERRORS"
+  ],
+  "timeoutMessage": "Polling timeout exceeded ({timeout}s) for batch evaluation {batchEvaluationId}",
+  "cloudWatchSource": {
+   "serviceNames": {
+    "min": 1,
+    "max": 1
+   },
+   "logGroupNames": {
+    "min": 1,
+    "max": 5
+   }
+  }
  }
 }

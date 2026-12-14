@@ -1,6 +1,8 @@
 """Check that a spec and its shared tests agree. Needs only the Python standard library.
 
-Usage: python3 conformance/check_spec.py AREA [AREA ...]      e.g.  python3 conformance/check_spec.py evaluation
+Usage: python3 conformance/check_spec.py AREA [AREA ...] [--fix-tests]      e.g.  python3 conformance/check_spec.py evaluation
+
+--fix-tests rewrites each decision's "**Tests:**" line from the tests, then checks.
 
 For spec/AREA.md, spec/AREA.data.json and conformance/AREA/*.vectors.json it checks that:
   - the data file is valid JSON;
@@ -11,6 +13,26 @@ For spec/AREA.md, spec/AREA.data.json and conformance/AREA/*.vectors.json it che
 import json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def tagged_tests(area):
+    tagged = {}
+    for path in sorted((ROOT / "conformance" / area).glob("*.vectors.json")):
+        for v in json.loads(path.read_text())["vectors"]:
+            for d in v.get("decisions", []):
+                tagged.setdefault(d, []).append(v["id"])
+    return tagged
+
+
+def fix_tests(area):
+    md_path, tagged, current, out = ROOT / "spec" / f"{area}.md", tagged_tests(area), None, []
+    for line in md_path.read_text().splitlines(keepends=True):
+        if m := re.match(r"#{2,4} (V-\d+)\b", line):
+            current = m.group(1)
+        elif line.startswith("**Tests:**") and current:
+            line = f"**Tests:** {', '.join(tagged.get(current, [])) or '-'}\n"
+        out.append(line)
+    md_path.write_text("".join(out))
 
 
 def check(area):
@@ -29,7 +51,7 @@ def check(area):
                 problems.append(f"{area}.md:{n}: decision {current} defined twice")
             listed[current] = None
         elif line.startswith("**Tests:**") and current:
-            listed[current] = {t.strip() for t in line.split("**Tests:**", 1)[1].split(",") if t.strip()}
+            listed[current] = {t.strip() for t in line.split("**Tests:**", 1)[1].split(",") if t.strip() not in ("", "-")}
     for d, tests in listed.items():
         if tests is None:
             problems.append(f"{area}.md: {d} has no **Tests:** line")
@@ -67,5 +89,8 @@ def check(area):
 
 
 if __name__ == "__main__":
-    areas = sys.argv[1:] or sys.exit(__doc__)
+    areas = [a for a in sys.argv[1:] if not a.startswith("--")] or sys.exit(__doc__)
+    if "--fix-tests" in sys.argv:
+        for a in areas:
+            fix_tests(a)
     sys.exit(0 if all([check(a) for a in areas]) else 1)

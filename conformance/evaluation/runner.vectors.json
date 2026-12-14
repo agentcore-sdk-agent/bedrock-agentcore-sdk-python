@@ -264,13 +264,12 @@
     ],
     "result": [
      {
-      "scenario_id": "weather",
-      "session_id": "{session:weather}",
+      "scenarioId": "weather",
+      "sessionId": "{session:weather}",
       "status": "COMPLETED",
-      "error": null,
-      "evaluator_results": [
+      "evaluatorResults": [
        {
-        "evaluator_id": "Builtin.Helpfulness",
+        "evaluatorId": "Builtin.Helpfulness",
         "results": [
          {
           "evaluatorId": "Builtin.Helpfulness",
@@ -279,7 +278,7 @@
         ]
        },
        {
-        "evaluator_id": "Builtin.Correctness",
+        "evaluatorId": "Builtin.Correctness",
         "results": [
          {
           "evaluatorId": "Builtin.Correctness",
@@ -293,13 +292,12 @@
       ]
      },
      {
-      "scenario_id": "greet",
-      "session_id": "{session:greet}",
+      "scenarioId": "greet",
+      "sessionId": "{session:greet}",
       "status": "COMPLETED",
-      "error": null,
-      "evaluator_results": [
+      "evaluatorResults": [
        {
-        "evaluator_id": "Builtin.Helpfulness",
+        "evaluatorId": "Builtin.Helpfulness",
         "results": [
          {
           "evaluatorId": "Builtin.Helpfulness",
@@ -308,7 +306,7 @@
         ]
        },
        {
-        "evaluator_id": "Builtin.Correctness",
+        "evaluatorId": "Builtin.Correctness",
         "results": [
          {
           "evaluatorId": "Builtin.Correctness",
@@ -416,20 +414,19 @@
     ],
     "result": [
      {
-      "scenario_id": "bad",
-      "session_id": "{session:bad}",
+      "scenarioId": "bad",
+      "sessionId": "{session:bad}",
       "status": "FAILED",
       "error": "agent failed on FAIL",
-      "evaluator_results": []
+      "evaluatorResults": []
      },
      {
-      "scenario_id": "greet",
-      "session_id": "{session:greet}",
+      "scenarioId": "greet",
+      "sessionId": "{session:greet}",
       "status": "COMPLETED",
-      "error": null,
-      "evaluator_results": [
+      "evaluatorResults": [
        {
-        "evaluator_id": "Builtin.Helpfulness",
+        "evaluatorId": "Builtin.Helpfulness",
         "results": [
          {
           "evaluatorId": "Builtin.Helpfulness",
@@ -518,13 +515,12 @@
     ],
     "result": [
      {
-      "scenario_id": "greet",
-      "session_id": "{session:greet}",
+      "scenarioId": "greet",
+      "sessionId": "{session:greet}",
       "status": "COMPLETED",
-      "error": null,
-      "evaluator_results": [
+      "evaluatorResults": [
        {
-        "evaluator_id": "Builtin.Helpfulness",
+        "evaluatorId": "Builtin.Helpfulness",
         "results": [
          {
           "errorCode": "SDKError",
@@ -533,7 +529,7 @@
         ]
        },
        {
-        "evaluator_id": "Builtin.Correctness",
+        "evaluatorId": "Builtin.Correctness",
         "results": [
          {
           "evaluatorId": "Builtin.Correctness",
@@ -588,11 +584,11 @@
     "evaluateCalls": [],
     "result": [
      {
-      "scenario_id": "greet",
-      "session_id": "{session:greet}",
+      "scenarioId": "greet",
+      "sessionId": "{session:greet}",
       "status": "FAILED",
       "error": "$any",
-      "evaluator_results": []
+      "evaluatorResults": []
      }
     ]
    }
@@ -637,11 +633,142 @@
     "evaluateCalls": [],
     "result": [
      {
-      "scenario_id": "greet",
-      "session_id": "{session:greet}",
+      "scenarioId": "greet",
+      "sessionId": "{session:greet}",
       "status": "COMPLETED",
-      "error": null,
-      "evaluator_results": []
+      "evaluatorResults": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "R06",
+   "decisions": [
+    "V-63"
+   ],
+   "why": "the evaluation delay is waited once, after invocation and before span collection",
+   "dataset": [
+    {
+     "scenarioId": "a",
+     "turns": [
+      {
+       "input": "x"
+      }
+     ]
+    },
+    {
+     "scenarioId": "b",
+     "turns": [
+      {
+       "input": "y"
+      }
+     ]
+    }
+   ],
+   "evaluatorIds": [
+    "Builtin.Helpfulness"
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "spansByScenario": {
+    "a": [
+     {
+      "traceId": "00000000000000000000000000000006",
+      "spanId": "b1",
+      "attributes": {}
+     }
+    ],
+    "b": [
+     {
+      "traceId": "00000000000000000000000000000006",
+      "spanId": "b1",
+      "attributes": {}
+     }
+    ]
+   },
+   "evaluationDelaySeconds": 30,
+   "expect": {
+    "sleeps": [
+     30
+    ],
+    "result": [
+     {
+      "scenarioId": "a",
+      "sessionId": "{session:a}",
+      "status": "COMPLETED",
+      "evaluatorResults": [
+       {
+        "evaluatorId": "Builtin.Helpfulness",
+        "results": [
+         {
+          "evaluatorId": "Builtin.Helpfulness",
+          "targets": "SESSION"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "scenarioId": "b",
+      "sessionId": "{session:b}",
+      "status": "COMPLETED",
+      "evaluatorResults": [
+       {
+        "evaluatorId": "Builtin.Helpfulness",
+        "results": [
+         {
+          "evaluatorId": "Builtin.Helpfulness",
+          "targets": "SESSION"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "R07",
+   "decisions": [
+    "V-63"
+   ],
+   "why": "no delay when every scenario failed",
+   "dataset": [
+    {
+     "scenarioId": "bad",
+     "turns": [
+      {
+       "input": "FAIL"
+      }
+     ]
+    }
+   ],
+   "evaluatorIds": [
+    "Builtin.Helpfulness"
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "spansByScenario": {
+    "bad": [
+     {
+      "traceId": "00000000000000000000000000000006",
+      "spanId": "b1",
+      "attributes": {}
+     }
+    ]
+   },
+   "evaluationDelaySeconds": 30,
+   "expect": {
+    "sleeps": [],
+    "result": [
+     {
+      "scenarioId": "bad",
+      "sessionId": "{session:bad}",
+      "status": "FAILED",
+      "error": "agent failed on FAIL",
+      "evaluatorResults": []
      }
     ]
    }

@@ -2,12 +2,14 @@
 
 Usage: check.py LABEL results.json [--lang python|ts|rust] [--quiet]
 results.json = {"<suite>": [{"id": ..., "actual": ...}, ...]}; a suite missing from the file is reported as "missing".
-Rules: only keys present in `expect` are asserted; "$any" matches anything; runner evaluateCalls compare as a multiset;
+Rules: only top-level keys present in `expect` are asserted; "$any" matches anything; "$greeting" matches any of
+spec scenarios.greetings; runner evaluateCalls compare as a multiset;
 code-evaluator responses ignore null-valued fields unless the vector sets strictNulls (V-20)."""
 import json, pathlib, sys
 
 HERE = pathlib.Path(__file__).parent
-SUITES = ["adot", "client", "wait", "code_evaluator", "runner"]
+SUITES = ["adot", "client", "wait", "code_evaluator", "runner", "collector", "dataset", "scenario", "batch"]
+GREETINGS = json.loads((HERE.parents[1] / "spec" / "evaluation.data.json").read_text())["scenarios"]["greetings"]
 label, path = sys.argv[1], pathlib.Path(sys.argv[2])
 lang = sys.argv[sys.argv.index("--lang") + 1] if "--lang" in sys.argv else "python"
 quiet = "--quiet" in sys.argv
@@ -17,6 +19,8 @@ results = json.loads(path.read_text()) if path.exists() else {}
 def match(exp, act):
     if exp == "$any":
         return True
+    if exp == "$greeting":
+        return act in GREETINGS
     if isinstance(exp, dict):
         return isinstance(act, dict) and exp.keys() == act.keys() and all(match(exp[k], act[k]) for k in exp)
     if isinstance(exp, list):

@@ -1,6 +1,11 @@
 """Fake AWS services + clock shared by every Python runner (legacy SDK and new implementations)."""
-import copy, re
+import copy, re, threading
+from datetime import datetime, timedelta, timezone
 from botocore.exceptions import ClientError
+
+
+class _Exceptions:  # boto3-style modeled exceptions, e.g. logs_client.exceptions.ResourceNotFoundException
+    ResourceNotFoundException = type("ResourceNotFoundException", (ClientError,), {})
 
 
 def pascal(snake):
@@ -8,12 +13,13 @@ def pascal(snake):
 
 
 def service_error(code, op):
-    return ClientError({"Error": {"Code": code, "Message": f"fake {code}"}}, op)
+    return getattr(_Exceptions, code, ClientError)({"Error": {"Code": code, "Message": f"fake {code}"}}, op)
 
 
 class FakeServices:
     """Implements the fake semantics documented in build_api_vectors.py. One instance stands in for both the
     data-plane and control-plane boto3 clients; `calls` records (op, params) in order."""
+    exceptions = _Exceptions
 
     def __init__(self, v):
         self.v, self.calls, self._seq, self._evaluate_n = v, [], {}, 0
@@ -59,9 +65,23 @@ class FakeClock:
     def time(self):
         return self.now
 
+    monotonic = time
+
     def sleep(self, s):
         self.sleeps.append(s)
         self.now += s
+
+
+class FakeWallClock:
+    """Stands in for datetime: the k-th now() call returns 2026-01-01T00:00:00Z + k seconds (thread-safe)."""
+
+    def __init__(self):
+        self._n, self._lock = 0, threading.Lock()
+
+    def now(self, tz=None):
+        with self._lock:
+            n, self._n = self._n, self._n + 1
+        return datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=n)
 
 
 def error_kind(e):
