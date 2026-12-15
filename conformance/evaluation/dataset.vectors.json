@@ -479,6 +479,44 @@
    "expect": {
     "error": "InvalidDataset"
    }
+  },
+  {
+   "id": "D19",
+   "decisions": [
+    "V-42"
+   ],
+   "why": "a key repeated with a different value -> InvalidDataset",
+   "method": "file",
+   "format": "json",
+   "content": "{\"scenarios\": [{\"scenario_id\": \"a\", \"scenario_id\": \"b\", \"input\": \"hi\"}]}",
+   "expect": {
+    "error": "InvalidDataset"
+   }
+  },
+  {
+   "id": "D20",
+   "decisions": [
+    "V-42"
+   ],
+   "why": "a key repeated with the same value is accepted",
+   "method": "file",
+   "format": "jsonl",
+   "content": "{\"scenario_id\": \"a\", \"input\": \"hi\", \"input\": \"hi\"}",
+   "expect": {
+    "result": {
+     "scenarios": [
+      {
+       "type": "predefined",
+       "scenarioId": "a",
+       "turns": [
+        {
+         "input": "hi"
+        }
+       ]
+      }
+     ]
+    }
+   }
   }
  ]
 }

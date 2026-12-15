@@ -4847,6 +4847,129 @@
      ]
     }
    }
+  },
+  {
+   "id": "C65",
+   "decisions": [
+    "V-26"
+   ],
+   "why": "an empty traceId counts as not given: TRACE targets every trace",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Correctness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent",
+    "traceId": ""
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Correctness": "TRACE"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Correctness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Correctness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       },
+       "evaluationTarget": {
+        "traceIds": [
+         "00000000000000000000000000000001",
+         "00000000000000000000000000000002",
+         "00000000000000000000000000000003"
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.Correctness",
+      "targets": [
+       "00000000000000000000000000000001",
+       "00000000000000000000000000000002",
+       "00000000000000000000000000000003"
+      ]
+     }
+    ]
+   }
   }
  ]
 }
