@@ -12,7 +12,7 @@ The spec is written against the AgentCore service as it is now (model versions i
 | [`workflows.md`](workflows.md) | Behaviour over time, through the dependency interfaces: `run`, span collection, waiters, scenarios, the two runners |
 | [`api.md`](api.md) | Public classes, pass-through operations, region, endpoints, user agent |
 | [`data.json`](data.json) | Every value the rules refer to. `collector.query` in a rule means that path in this file |
-| [`simulator-prompt.j2`](simulator-prompt.j2) | The simulated actor's built-in system prompt, shipped unchanged by every SDK |
+| [`simulator-prompt.j2`](simulator-prompt.j2) | The simulated actor's built-in system prompt (Python only) |
 
 ## Scope
 
@@ -23,7 +23,8 @@ The spec is written against the AgentCore service as it is now (model versions i
 | Span collection from CloudWatch Logs | yes | workflows 2 |
 | Code-based evaluators (Lambda contract) | yes | core 4 |
 | Datasets: files, the dataset service, `DatasetClient` | yes | core 3, workflows 4, api |
-| Scenario execution, including simulated users | yes | core 6, workflows 5 |
+| Scenario execution: predefined scenarios | yes | workflows 5 |
+| Simulation: simulated scenarios, the simulated actor and its prompt | **Python only** (TypeScript and Rust reject simulated scenarios, V-68) | core 6, workflows 8 |
 | On-demand and batch dataset runners | yes | core 5, workflows 6 and 7 |
 | `RecommendationClient` | yes | workflows 3, api |
 | Ragas, DeepEval and AutoEvals adapters | **no**: Python libraries, so Python-only | |
@@ -34,7 +35,7 @@ The spec is written against the AgentCore service as it is now (model versions i
 Each SDK is built in three layers, and the spec follows the same split:
 
 1. **Core** (`core.md`): pure functions from values to values. No clock, network, randomness or logging. Most shared tests target this layer, and it is where SDKs can share code if they choose to.
-2. **Workflows** (`workflows.md`): loops, waits and calls, written only against the interfaces in `types.md` (Clock, AwsCaller, HttpGetter, AgentInvoker, ActorModel, SpanCollector, Random). Every workflow takes its dependencies as parameters with a production default, so a test can pass fakes.
+2. **Workflows** (`workflows.md`): loops, waits and calls, written only against the interfaces in `types.md` (Clock, AwsCaller, HttpGetter, AgentInvoker, SpanCollector, Random, and in Python ActorModel). Every workflow takes its dependencies as parameters with a production default, so a test can pass fakes.
 3. **API** (`api.md`): the public classes, which wire the production dependencies into the workflows.
 
 ## Conventions
@@ -54,6 +55,8 @@ These hold everywhere unless a decision says otherwise.
 **Errors.** Each language uses its own error types, but every failure belongs to one of the kinds in `data.json` at `errors` (types.md 2), and tests check the kind. A service error keeps the service's error code. Messages are language-defined unless a decision gives one in `data.json`.
 
 **Logging.** "Logged" means written at warning level through the language's usual logger. Logs aren't part of the contract and aren't tested.
+
+**Python-only parts.** Sections marked *Python only* apply only to the Python SDK; their tests have `"langs": ["python"]`. Everything else applies to every SDK.
 
 **Concurrency.** Where a decision allows work to run concurrently, results are still reported in input order (V-58), and a limit such as `maxConcurrentScenarios` is a maximum, not a guarantee.
 

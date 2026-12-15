@@ -272,13 +272,18 @@ r(["V-25"], "a scenario whose collector returns no spans is COMPLETED with no ev
   {"invocations": {"quiet": ["hi"]}, "evaluateCalls": [],
    "result": [{"scenario_id": "quiet", "session_id": "{session:quiet}", "status": "COMPLETED", "error": None, "evaluator_results": []}]},
   evaluatorIds=["Builtin.Helpfulness"])
+r(["V-68"], "an SDK without simulation rejects a dataset with a simulated scenario before any agent or service call",
+  [{"scenarioId": "plain", "turns": [{"input": "hey"}]}, {"type": "simulated", "scenarioId": "sim", "scenarioDescription": "", "maxTurns": 1, "input": "q",
+   "actorProfile": {"traits": {}, "context": "c", "goal": "g"}}], {"Builtin.Helpfulness": "SESSION"}, {},
+  {"invocations": {}, "evaluateCalls": [], "error": "Unsupported"}, evaluatorIds=["Builtin.Helpfulness"], langs=["ts", "rust"])
 
 def neutral_scenario_result(x):  # camelCase fields; error omitted when unset
     out = {"scenarioId": x["scenario_id"], "sessionId": x["session_id"], "status": x["status"], "error": x["error"],
            "evaluatorResults": [{"evaluatorId": e["evaluator_id"], "results": e["results"]} for e in x["evaluator_results"]]}
     return {k: v for k, v in out.items() if v is not None}
 for v in RR:
-    v["expect"]["result"] = [neutral_scenario_result(x) for x in v["expect"]["result"]]
+    if "result" in v["expect"]:
+        v["expect"]["result"] = [neutral_scenario_result(x) for x in v["expect"]["result"]]
 
 for prefix, vs, name in (("C", C, "client"), ("W", W, "wait"), ("E", E, "code_evaluator"), ("R", RR, "runner")):
     vs[:] = [{"id": f"{prefix}{i:02d}", **v} for i, v in enumerate(vs, 1)]

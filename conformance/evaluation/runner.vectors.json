@@ -1098,6 +1098,51 @@
      }
     ]
    }
+  },
+  {
+   "id": "R10",
+   "decisions": [
+    "V-68"
+   ],
+   "why": "an SDK without simulation rejects a dataset with a simulated scenario before any agent or service call",
+   "dataset": [
+    {
+     "scenarioId": "plain",
+     "turns": [
+      {
+       "input": "hey"
+      }
+     ]
+    },
+    {
+     "type": "simulated",
+     "scenarioId": "sim",
+     "scenarioDescription": "",
+     "maxTurns": 1,
+     "input": "q",
+     "actorProfile": {
+      "traits": {},
+      "context": "c",
+      "goal": "g"
+     }
+    }
+   ],
+   "evaluatorIds": [
+    "Builtin.Helpfulness"
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "spansByScenario": {},
+   "langs": [
+    "ts",
+    "rust"
+   ],
+   "expect": {
+    "invocations": {},
+    "evaluateCalls": [],
+    "error": "Unsupported"
+   }
   }
  ]
 }

@@ -584,10 +584,9 @@
   {
    "id": "B06",
    "decisions": [
-    "V-54",
-    "V-56"
+    "V-54"
    ],
-   "why": "optional fields sent only when set; no ground truth -> no groundTruth key",
+   "why": "optional fields sent only when set",
    "method": "run",
    "config": {
     "batchEvaluationName": "nightly",
@@ -612,33 +611,16 @@
    "dataset": {
     "scenarios": [
      {
-      "type": "simulated",
+      "type": "predefined",
       "scenarioId": "s",
-      "scenarioDescription": "",
-      "actorProfile": {
-       "traits": {
-        "tone": "terse"
-       },
-       "context": "frequent flyer",
-       "goal": "change a flight"
-      },
-      "maxTurns": 1,
-      "input": "q"
+      "turns": [
+       {
+        "input": "q"
+       }
+      ]
      }
     ]
    },
-   "actor": {
-    "acts": [
-     {
-      "message": null,
-      "stop": true,
-      "stopReason": "goal_completed"
-     }
-    ]
-   },
-   "agentReplies": [
-    "a"
-   ],
    "responses": {
     "StartBatchEvaluation": [
      {
@@ -678,7 +660,18 @@
         "sessionMetadata": [
          {
           "sessionId": "{session:s}",
-          "testScenarioId": "s"
+          "testScenarioId": "s",
+          "groundTruth": {
+           "inline": {
+            "turns": [
+             {
+              "input": {
+               "prompt": "q"
+              }
+             }
+            ]
+           }
+          }
          }
         ]
        },
@@ -2010,6 +2003,199 @@
      }
     ],
     "error": "NotFound"
+   }
+  },
+  {
+   "id": "B25",
+   "decisions": [
+    "V-56"
+   ],
+   "why": "a simulated scenario without assertions has no groundTruth key",
+   "method": "run",
+   "langs": [
+    "python"
+   ],
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "simulated",
+      "scenarioId": "s",
+      "scenarioDescription": "",
+      "actorProfile": {
+       "traits": {
+        "tone": "terse"
+       },
+       "context": "frequent flyer",
+       "goal": "change a flight"
+      },
+      "maxTurns": 1,
+      "input": "q"
+     }
+    ]
+   },
+   "actor": {
+    "acts": [
+     {
+      "message": null,
+      "stop": true,
+      "stopReason": "goal_completed"
+     }
+    ]
+   },
+   "agentReplies": [
+    "a"
+   ],
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationName": "nightly",
+      "status": "COMPLETED",
+      "createdAt": "2026-01-01T01:00:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartBatchEvaluation",
+      "params": {
+       "batchEvaluationName": "nightly",
+       "evaluators": [
+        {
+         "evaluatorId": "Builtin.Helpfulness"
+        },
+        {
+         "evaluatorId": "Builtin.Correctness"
+        }
+       ],
+       "dataSourceConfig": {
+        "cloudWatchLogs": {
+         "serviceNames": [
+          "weather-agent"
+         ],
+         "logGroupNames": [
+          "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+         ],
+         "filterConfig": {
+          "timeRange": {
+           "startTime": "2026-01-01T00:00:00Z",
+           "endTime": "2026-01-01T00:00:01Z"
+          },
+          "sessionIds": [
+           "{session:s}"
+          ]
+         }
+        }
+       },
+       "evaluationMetadata": {
+        "sessionMetadata": [
+         {
+          "sessionId": "{session:s}",
+          "testScenarioId": "s"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "B26",
+   "decisions": [
+    "V-68"
+   ],
+   "why": "an SDK without simulation rejects a dataset with a simulated scenario before any agent or service call",
+   "method": "run",
+   "langs": [
+    "ts",
+    "rust"
+   ],
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     },
+     {
+      "type": "simulated",
+      "scenarioId": "s",
+      "scenarioDescription": "",
+      "actorProfile": {
+       "traits": {
+        "tone": "terse"
+       },
+       "context": "frequent flyer",
+       "goal": "change a flight"
+      },
+      "maxTurns": 1,
+      "input": "q"
+     }
+    ]
+   },
+   "responses": {},
+   "expect": {
+    "invocations": {},
+    "calls": [],
+    "error": "Unsupported"
    }
   }
  ]

@@ -203,12 +203,12 @@ A code evaluator is the caller's function `(EvaluatorInput, context) → Evaluat
 
 **Status:** accepted
 **Rule:** A scenario's inline ground truth has `assertions: [{text}]` when it has assertions, and for predefined scenarios `expectedTrajectory: {toolNames}` when set (even if empty) and `turns: [{input: {prompt}, expectedResponse?: {text}}]`, where `prompt` is the turn's input if it is a string and its JSON text (V-57) otherwise. A scenario with none of these has no `groundTruth`.
-**Tests:** B01, B02, B06
+**Tests:** B01, B02, B25
 
 ### V-57: JSON text
 
 **Status:** accepted
-**Rule:** Wherever the SDK turns a non-string value into text (ground-truth prompts, agent output for the actor, payloads, the actor profile in prompts) it writes JSON text as defined in README (Conventions). Every JSON value is written this way, including lists, numbers, booleans and `null`; a language's own printing of a value is never used.
+**Rule:** Wherever the SDK turns a non-string value into text (ground-truth prompts; in Python also agent output for the actor and the actor profile in prompts) it writes JSON text as defined in README (Conventions). Every JSON value is written this way, including lists, numbers, booleans and `null`; a language's own printing of a value is never used.
 **Why:** Every SDK then sends byte-identical text.
 **Tests:** B02, S07, S18
 
@@ -218,28 +218,23 @@ A code evaluator is the caller's function `(EvaluatorInput, context) → Evaluat
 **Rule:** `BatchEvaluationResult` has `batchEvaluationId` and `batchEvaluationArn` from the start response; `batchEvaluationName`, `status`, `createdAt`, `updatedAt?`, `description?`, `errorDetails?`, `kmsKeyArn?`, `evaluationResults?` and `insightResults?` from the last poll response; `outputDataConfig?` = `{logGroupName, logStreamName}` from the poll's `outputConfig.cloudWatchConfig`; and `agentInvocationFailures`. `evaluationResults` and `insightResults` are kept as the service returns them; other response members aren't included. A missing `batchEvaluationId`, `batchEvaluationArn`, `batchEvaluationName`, `status` or `createdAt` is `InvalidResponse`.
 **Tests:** B15
 
-## 6. Text for the simulated actor
+## 6. Text for the simulated actor (Python only)
+
+TypeScript and Rust don't implement this section (V-68).
 
 ### V-49: Agent output as text
 
 **Status:** accepted
-**Rule:** `agentOutputText(output)`: a string as it is; anything else as JSON text (V-57). With `SimulationConfig.outputSchema`, text that parses as JSON and is valid against the schema is re-written as JSON text; other text is passed on unchanged.
+**Rule:** `agentOutputText(output)`: a string as it is; anything else as JSON text (V-57). With `SimulationConfig.output_type`, text that validates against that model is re-written as JSON text; other text is passed on unchanged.
 **Tests:** S07, S18
 
 ### V-51: The actor's system prompt
 
 **Status:** accepted
-**Rule:** The prompt is `simulator-prompt.j2`, shipped unchanged, or `SimulationConfig.systemPromptTemplate` if set. It is rendered with the options in `scenarios.templateOptions` and the variables in `scenarios.promptVariables`:
+**Rule:** The prompt is `simulator-prompt.j2`, shipped unchanged, or `SimulationConfig.systemPromptTemplate` if set. It is rendered by Jinja2 with autoescaping off and the trailing newline kept, with the variables in `scenarios.promptVariables`:
 - `actor_profile`: a map with `traits`, `context` and `goal`; printed directly it gives its JSON text (V-57);
 - `scenario_description`: the scenario's description;
-- `output_schema`: the JSON Schema of the actor's `message` (V-50), as JSON indented by 2 spaces, or `""` when there is none.
+- `output_schema`: the JSON Schema of `SimulationConfig.input_type` (the actor's `message`, V-50), as JSON indented by 2 spaces, or `""` when there is none.
 
-Rendering is sandboxed: no file access, no attribute calls other than those in V-67.
+Rendering uses a Jinja2 sandbox: no file access.
 **Tests:** S13, S14, S15, S16, S17
-
-### V-67: Portable templates
-
-**Status:** proposed
-**Rule:** The built-in template uses only syntax that Jinja2 (Python), Nunjucks (TypeScript) and MiniJinja (Rust) render identically: `{{ var }}`, `{{ var.field }}`, `{% if %}`/`{% elif %}`/`{% else %}`/`{% endif %}`, `{% for %}`, `and`/`or`/`not`, comments `{# #}`, whitespace control with `-`, and the filters `trim`, `default` and `length`. Custom templates should keep to the same subset; anything else renders as the SDK's engine renders it.
-**Why:** Method calls such as `.strip()` work only in Jinja2; Nunjucks raises on them.
-**Tests:** S13

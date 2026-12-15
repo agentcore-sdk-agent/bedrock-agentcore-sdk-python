@@ -17,7 +17,8 @@ What each SDK exports. Names are re-cased per language; parameters can be keywor
 | `DatasetProvider` | interface with `getDataset() → Dataset` |
 | `FileDatasetProvider(path)` | V-40 |
 | `DatasetManagementServiceProvider(datasetId, versionId?, client?)` | V-43 |
-| `PredefinedScenarioExecutor(invoker)`, `SimulatedScenarioExecutor(invoker, simulation?)` | `runScenario(scenario) → ScenarioRun` (workflows 5) |
+| `PredefinedScenarioExecutor(invoker)` | `runScenario(scenario) → ScenarioRun` (workflows 5) |
+| `SimulatedScenarioExecutor(invoker, simulation?)`, `SimulationConfig` | Python only (workflows 8) |
 | `OnDemandEvaluationDatasetRunner(region?)` | `run(config, dataset, invoker, spanCollector) → RunResult` (workflows 6) |
 | `BatchEvaluationRunner(region?)` | `runDatasetEvaluation(config, dataset, invoker) → BatchEvaluationResult`; `fetchEvaluationEvents(result)` (workflows 7) |
 | types | everything in types.md 1 |

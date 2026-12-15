@@ -358,7 +358,8 @@
   "AllScenariosFailed": "batch runner: every scenario failed during agent invocation",
   "UnknownStatus": "batch runner: GetBatchEvaluation returned a status that is neither running nor terminal",
   "NotFound": "a CloudWatch log stream to read does not exist (yet)",
-  "InvalidResponse": "a service response is missing a field the SDK requires"
+  "InvalidResponse": "a service response is missing a field the SDK requires",
+  "Unsupported": "the SDK doesn't support the requested feature (simulated scenarios outside Python, V-68)"
  },
  "waiterMessages": {
   "timeout": "Did not reach {statuses} within {maxWait} seconds",
@@ -417,6 +418,7 @@
   "defaultMaxTurns": 10
  },
  "scenarios": {
+  "$comment": "sessionIdTemplate applies to every SDK; the rest is simulation, Python only",
   "sessionIdTemplate": "{scenarioId}-{uuid4}",
   "greetings": [
    "hi! how can I help you today?",
@@ -440,14 +442,7 @@
    "scenario_description",
    "output_schema"
   ],
-  "defaultModelId": "global.anthropic.claude-sonnet-4-6",
-  "templateOptions": {
-   "autoescape": false,
-   "keepTrailingNewline": true,
-   "trimBlocks": false,
-   "lstripBlocks": false,
-   "undefined": "renders as empty string"
-  }
+  "defaultModelId": "global.anthropic.claude-sonnet-4-6"
  },
  "onDemandRunner": {
   "defaults": {

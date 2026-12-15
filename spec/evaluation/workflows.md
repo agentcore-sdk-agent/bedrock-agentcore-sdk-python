@@ -129,7 +129,7 @@ Each entry in `data.json` at `waiters` is a method on the client named by `clien
 
 ## 5. Scenario execution
 
-`runScenario(scenario, invoker, simulation?) → ScenarioRun` runs one scenario. Both runners use it.
+`runScenario(scenario, invoker) → ScenarioRun` runs one scenario. Both runners use it. Simulated scenarios run only in Python (section 8, V-68).
 
 ### V-46: Session ids
 
@@ -143,26 +143,12 @@ Each entry in `data.json` at `waiters` is a method on the client named by `clien
 **Rule:** Read `startTime` from the wall clock. Invoke the agent once per turn, in order, with the turn's `input` as the payload, unchanged. If an invocation raises, stop: later turns aren't sent, and the run is `FAILED` with the error's message. Read `endTime` after the last invocation, whether it succeeded or not.
 **Tests:** S01, S02
 
-### V-48: Simulated scenarios
+### V-68: Simulated scenarios outside Python
 
 **Status:** accepted
-**Rule:**
-1. Start an actor (V-50) with the scenario's `actorProfile`, `scenarioDescription`, `maxTurns` and, if the scenario has an `input`, that input as text (V-57) as its initial query.
-2. The first payload is the scenario's `input` if it has one, otherwise the actor's opening message (which doesn't count as a turn).
-3. Repeat: invoke the agent; give its output as text (V-49) to the actor's `act`; stop when the result says stop, or when `maxTurns` payloads have been sent; otherwise the actor's `message` is the next payload.
-
-Any error ends the run `FAILED` with the error's message. `startTime` and `endTime` as in V-47.
-**Tests:** S03, S04, S05, S06
-
-### V-50: The simulated actor
-
-**Status:** proposed
-**Rule:** The actor keeps a history of `Message`s and calls `ActorModel.respond(systemPrompt, history, text)`, where `systemPrompt` is rendered once (V-51).
-- **Start.** With an initial query, the history is a user message with `Random.choice(scenarios.greetings)` then an assistant message with the trimmed query, and there is no opening message. Without one, the opening message is `respond`'s `message` for a random greeting, and the greeting and reply start the history. An opening message that is missing or `null` is `InvalidOutput`.
-- **`act(text)`.** Counts a turn, calls `respond` with the trimmed text, and appends both to the history. The result stops with `stopReason` `goal_completed` when the response has `stop: true` or no `message`, and with `max_turns` when this was turn `maxTurns`. A response that doesn't have the fields of `ActorResponse` is `InvalidOutput`.
-- **The model.** The production `ActorModel` uses Amazon Bedrock with `SimulationConfig.modelId` (default `scenarios.defaultModelId`) and asks for structured output with the fields in `scenarios.actorResponseFields`; `message` is a string, or follows `SimulationConfig.inputSchema` when one is set. SDKs with Strands may use a Strands agent with structured output; others use Bedrock `Converse` with one tool whose input schema is `ActorResponse`, forced with `toolChoice`.
-**Why:** Proposed, because only Python has an actor today and the model protocol isn't agreed yet.
-**Tests:** S08, S09, S10, S11, S12
+**Rule:** Simulation is Python only. TypeScript and Rust parse simulated scenarios (core 3) but don't run them: `runScenario` on one, or either runner given a dataset that contains one, is `Unsupported`, before any agent or service call.
+**Why:** The simulated actor depends on an LLM agent framework and a Jinja2 prompt; it is supported only in Python.
+**Tests:** B26, R10, S19
 
 ## 6. On-demand dataset runner
 
@@ -223,3 +209,29 @@ Any error ends the run `FAILED` with the error's message. `startTime` and `endTi
 **Status:** accepted
 **Rule:** `fetchEvaluationEvents(result)` calls `GetLogEvents` on `result.outputDataConfig`'s log group and stream, first with `startFromHead: true`, then with `nextToken` = the previous response's `nextForwardToken`, until a response's `nextForwardToken` equals the token just sent. Each event's `message` is parsed as JSON; events that aren't valid JSON are skipped. No `outputDataConfig` is `InvalidArgument`; `ResourceNotFoundException` is `NotFound`.
 **Tests:** B22, B23, B24
+
+## 8. Simulation (Python only)
+
+`SimulatedScenarioExecutor(invoker, simulation?)` runs simulated scenarios. TypeScript and Rust don't implement this section (V-68).
+
+`ActorModel.respond(systemPrompt, history: Message[], text) → ActorResponse`, where `Message` is `{role: "user" | "assistant", text: string}` and `ActorResponse` has the fields in `scenarios.actorResponseFields`: `reasoning: string`, `stop: bool`, `message?`.
+
+### V-48: Simulated scenarios
+
+**Status:** accepted
+**Rule:**
+1. Start an actor (V-50) with the scenario's `actorProfile`, `scenarioDescription`, `maxTurns` and, if the scenario has an `input`, that input as text (V-57) as its initial query.
+2. The first payload is the scenario's `input` if it has one, otherwise the actor's opening message (which doesn't count as a turn).
+3. Repeat: invoke the agent; give its output as text (V-49) to the actor's `act`; stop when the result says stop, or when `maxTurns` payloads have been sent; otherwise the actor's `message` is the next payload.
+
+Any error ends the run `FAILED` with the error's message. `startTime` and `endTime` as in V-47.
+**Tests:** S03, S04, S05, S06
+
+### V-50: The simulated actor
+
+**Status:** accepted
+**Rule:** The actor keeps a history of `Message`s and calls `ActorModel.respond(systemPrompt, history, text)`, where `systemPrompt` is rendered once (V-51).
+- **Start.** With an initial query, the history is a user message with `Random.choice(scenarios.greetings)` then an assistant message with the trimmed query, and there is no opening message. Without one, the opening message is `respond`'s `message` for a random greeting, and the greeting and reply start the history. An opening message that is missing or `null` is `InvalidOutput`.
+- **`act(text)`.** Counts a turn, calls `respond` with the trimmed text, and appends both to the history. The result stops with `stopReason` `goal_completed` when the response has `stop: true` or no `message`, and with `max_turns` when this was turn `maxTurns`. A response that doesn't have the fields of `ActorResponse` is `InvalidOutput`.
+- **The model.** The production `ActorModel` is a Strands agent on Amazon Bedrock with `SimulationConfig.modelId` (default `scenarios.defaultModelId`) and structured output with the fields in `scenarios.actorResponseFields`; `message` is a string, or `SimulationConfig.input_type` when one is set.
+**Tests:** S08, S09, S10, S11, S12

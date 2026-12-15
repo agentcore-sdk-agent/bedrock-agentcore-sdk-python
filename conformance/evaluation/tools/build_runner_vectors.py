@@ -179,7 +179,7 @@ import jinja2
 tmpl_text = (SPEC / SC["builtInPromptFile"]).read_text()
 env = jinja2.Environment(autoescape=False, keep_trailing_newline=True)
 render = lambda **kw: env.from_string(tmpl_text).render(**kw)
-s(["V-51", "V-67"], "the SDK ships the spec's built-in simulator prompt unchanged (portable template syntax)", "promptFile", {"text": tmpl_text})
+s(["V-51"], "the SDK ships the spec's built-in simulator prompt unchanged", "promptFile", {"text": tmpl_text})
 s(["V-51"], "built-in prompt: actor profile as compact JSON, scenario description first", "prompt",
   {"prompt": render(actor_profile=compact(AP), scenario_description="rebooking", output_schema=None)},
   actorProfile=AP, scenarioDescription="rebooking")
@@ -196,6 +196,13 @@ s(["V-49", "V-57"], "every non-string agent output (list, number, bool, null) re
   {"actorCalls": [{"act": compact(["a", 1.5, True, None])}]},
   scenario=SIM("list", actorProfile=AP, input="q", maxTurns=1), agentReplies=[["a", 1.5, True, None]],
   actor={"acts": [{"message": None, "stop": True, "stopReason": "goal_completed"}]})
+# V-68: SDKs without simulation reject a simulated scenario before invoking the agent
+s(["V-68"], "an SDK without simulation rejects a simulated scenario with Unsupported, without invoking the agent", "simulated",
+  {"invocations": [], "error": "Unsupported"}, langs=["ts", "rust"],
+  scenario=SIM("sim", actorProfile=AP, input="q", maxTurns=1), agentReplies=["a"], actor={"acts": []})
+for v in S:  # simulation (simulated scenarios, the actor and its prompt) is Python-only (README scope)
+    if v["kind"] in ("simulated", "actor", "prompt", "promptFile") and "V-68" not in v["decisions"]:
+        v["langs"] = ["python"]
 for v in S:  # scenario results carry the fake clock's first two readings
     if v["kind"] in ("predefined", "simulated") and "result" in v["expect"]:
         v["expect"]["result"].update(startTime=iso(0), endTime=iso(1))
@@ -247,13 +254,12 @@ b(["V-53", "V-58"], "failed scenarios are reported, not submitted; only the othe
   responses={"StartBatchEvaluation": [STARTED], "GetBatchEvaluation": [DONE]})
 b(["V-53"], "every scenario failed -> AllScenariosFailed, no service call", {"calls": [], "error": "AllScenariosFailed"},
   config=CFG, dataset={"scenarios": [P("bad", [{"input": "FAIL"}])]}, responses={})
-b(["V-54", "V-56"], "optional fields sent only when set; no ground truth -> no groundTruth key",
-  {"calls": [START_CALL([{"sessionId": SID("s"), "testScenarioId": "s"}], {"onlineEvaluationConfigSource": {"onlineEvaluationConfigArn": "arn:oec"}},
+b(["V-54"], "optional fields sent only when set",
+  {"calls": [START_CALL([{"sessionId": SID("s"), "testScenarioId": "s", "groundTruth": {"inline": {"turns": [{"input": {"prompt": "q"}}]}}}], {"onlineEvaluationConfigSource": {"onlineEvaluationConfigArn": "arn:oec"}},
                         description="nightly run", kmsKeyArn="arn:kms", tags={"team": "qa"}), GB]},
   config={**CFG, "description": "nightly run", "kmsKeyArn": "arn:kms", "tags": {"team": "qa"},
           "dataSource": {"type": "onlineEvaluation", "onlineEvaluationConfigArn": "arn:oec", "useInvocationTimeRange": False}},
-  dataset={"scenarios": [SIM("s", actorProfile=AP, input="q", maxTurns=1)]}, actor={"acts": [{"message": None, "stop": True, "stopReason": "goal_completed"}]},
-  agentReplies=["a"], responses={"StartBatchEvaluation": [STARTED], "GetBatchEvaluation": [DONE]})
+  dataset={"scenarios": [P("s", [{"input": "q"}])]}, responses={"StartBatchEvaluation": [STARTED], "GetBatchEvaluation": [DONE]})
 b(["V-55"], "online evaluation source with the invocation time range",
   {"calls": [START_CALL([{"sessionId": SID("plain"), "testScenarioId": "plain", "groundTruth": {"inline": GT_P}}],
                         {"onlineEvaluationConfigSource": {"onlineEvaluationConfigArn": "arn:oec", "sessionFilterConfig": {"startTime": iso(0), "endTime": iso(1)}}}), GB]},
@@ -307,6 +313,14 @@ b(["V-62"], "events: read from the head, follow nextForwardToken until it repeat
 b(["V-62"], "no outputDataConfig -> InvalidArgument", {"calls": [], "error": "InvalidArgument"}, method="fetchEvents", outputDataConfig=None, responses={})
 b(["V-62"], "log stream not there yet -> NotFound", {"calls": [GL(startFromHead=True)], "error": "NotFound"}, method="fetchEvents", outputDataConfig=ODC,
   responses={"GetLogEvents": [{"error": "ResourceNotFoundException"}]})
+
+SIM1 = SIM("s", actorProfile=AP, input="q", maxTurns=1)
+b(["V-56"], "a simulated scenario without assertions has no groundTruth key", {"calls": [START_CALL([{"sessionId": SID("s"), "testScenarioId": "s"}], CW_SRC([SID("s")], iso(0), iso(1))), GB]},
+  langs=["python"], config=CFG, dataset={"scenarios": [SIM1]}, actor={"acts": [{"message": None, "stop": True, "stopReason": "goal_completed"}]},
+  agentReplies=["a"], responses={"StartBatchEvaluation": [STARTED], "GetBatchEvaluation": [DONE]})
+b(["V-68"], "an SDK without simulation rejects a dataset with a simulated scenario before any agent or service call",
+  {"invocations": {}, "calls": [], "error": "Unsupported"}, langs=["ts", "rust"],
+  config=CFG, dataset={"scenarios": [P("plain", [{"input": "hey"}]), SIM1]}, responses={})
 
 for prefix, vs, name in (("K", K, "collector"), ("D", D, "dataset"), ("S", S, "scenario"), ("B", B, "batch")):
     vs[:] = [{"id": f"{prefix}{i:02d}", **v} for i, v in enumerate(vs, 1)]

@@ -13,7 +13,7 @@ spec/evaluation/
 ├── workflows.md         # loops, waits and calls over the dependency interfaces
 ├── api.md               # public classes, pass-through operations, region, endpoints, user agent
 ├── data.json            # values
-└── simulator-prompt.j2  # the simulated actor's built-in prompt, shipped unchanged by every SDK
+└── simulator-prompt.j2  # the simulated actor's built-in prompt (Python only)
 conformance/
 ├── check_spec.py                    # checks that a spec and its tests agree (runs in CI)
 ├── evaluation/
@@ -34,11 +34,11 @@ Every test lists the decisions it checks in `decisions`, and every decision in t
 | `client` | 23 | `EvaluationClient.run` requests and results; pass-through calls on all three clients | core 2, workflows 1, api |
 | `wait` | 24 | The "…AndWait" helpers of all three clients | workflows 3 |
 | `code_evaluator` | 11 | The code-based evaluator's Lambda contract | core 4 |
-| `runner` | 9 | The on-demand dataset runner | workflows 6 |
+| `runner` | 10 | The on-demand dataset runner | workflows 6 |
 | `collector` | 9 | Collecting spans from CloudWatch Logs | workflows 2 |
 | `dataset` | 18 | Dataset files and datasets from the dataset service | core 3, workflows 4 |
-| `scenario` | 18 | Running predefined and simulated scenarios, the simulated actor and its prompt | core 6, workflows 5 |
-| `batch` | 24 | The batch evaluation runner | core 5, workflows 7 |
+| `scenario` | 19 | Running predefined scenarios; simulated scenarios, the actor and its prompt (Python only) | core 6, workflows 5 and 8 |
+| `batch` | 26 | The batch evaluation runner | core 5, workflows 7 |
 
 Run against the Python SDK, from `python-sdk/`:
 
@@ -53,11 +53,13 @@ The spec says what every SDK must do; this section says where each SDK is today.
 
 | SDK | Result |
 |---|---|
-| Python | 138 of 159 pass |
-| TypeScript | no Evaluation support yet |
-| Rust | no Evaluation support yet |
+| Python | 140 of 160 pass |
+| TypeScript | no Evaluation support yet; will run the shared tests and V-68's, not the Python-only ones |
+| Rust | no Evaluation support yet; same as TypeScript |
 
-Python's 21 failures:
+Simulation (simulated scenarios, the actor, its prompt) is Python only; those tests have `"langs": ["python"]`, and TypeScript and Rust instead get V-68's tests (`"langs": ["ts", "rust"]`), which expect `Unsupported`.
+
+Python's 20 failures:
 
 | Tests | Decision | Python today |
 |---|---|---|
@@ -72,7 +74,6 @@ Python's 21 failures:
 | K09 | V-37 | `Cancelled` and `Timeout` query statuses keep being polled until attempts run out |
 | D10, D16, D17, D18 | V-42 | A missing `scenario_id`, a missing `scenarios` key, `turns: null` and a turn without `input` raise `KeyError` or `TypeError` |
 | S07, S18, B02 | V-57 | Structured values become JSON with spaces and `\u` escapes; lists, numbers, booleans and `null` are printed with `str()` |
-| S13 | V-51, V-67 | The shipped template uses `.strip()` (Jinja2-only) and has a leading comment; it should be `spec/evaluation/simulator-prompt.j2` |
 | S16, S17 | V-51 | A custom actor prompt gets `actor_goal` instead of `goal`, printed as a Python dict |
 | B08 | V-58 | Batch sessions and failures are listed in completion order |
 
@@ -109,8 +110,8 @@ Outputs are compared in a neutral form, so they don't depend on a language's nam
 | AWS services | One fake stands in for every client (data plane, control plane, CloudWatch Logs) and records each call. `GetEvaluator` returns `{"level": levels[id]}`, or raises if the entry is `{"error": code}`. `Evaluate` returns `{"evaluationResults": [{"evaluatorId", "targets": <traceIds, spanIds or "SESSION">}]}`, or `{}` when `evaluateMode` is `"empty"`; `evaluateErrors` raises by 0-based `Evaluate` call index or by evaluator id. Every other operation returns the next item of `responses[op]` (the last item repeats); an item `{"error": code}` raises an AWS error with that code. An operation not in `responses` is a test failure. |
 | Clock | Monotonic time starts at an arbitrary value; each sleep advances it and is recorded instead of waiting. Wall-clock time: the *k*-th reading (from 0) is `2026-01-01T00:00:00Z` + *k* seconds. Sleeps from the invoker's `invokeDelays` are real, so concurrency is real. |
 | Agent invoker | Records `{payload, sessionId}` per call. A payload of `"FAIL"` raises an error with the text `agent failed on FAIL`. Otherwise it returns the next item of `agentReplies`, or `"ok"`. It waits `invokeDelays[scenarioId]` real seconds first. |
-| Simulated actor (`scenario` tests of kind `simulated`, `batch`) | Replaces the actor: records `{initialQuery, maxTurns}` as `actorInit` and each call as `{"opening": true}` or `{"act": <text>}`; returns `actor.opening` or the next item of `actor.acts`. |
-| LLM (`scenario` tests of kind `actor`) | Replaces the actor's model: records the starting history (`[{role, text}]`) and each prompt (`llmPrompts`); returns the next item of `llm` as the structured reply. |
+| Simulated actor, Python only (`scenario` tests of kind `simulated`, `batch`) | Replaces the actor: records `{initialQuery, maxTurns}` as `actorInit` and each call as `{"opening": true}` or `{"act": <text>}`; returns `actor.opening` or the next item of `actor.acts`. |
+| LLM, Python only (`scenario` tests of kind `actor`) | Replaces the actor's model: records the starting history (`[{role, text}]`) and each prompt (`llmPrompts`); returns the next item of `llm` as the structured reply. |
 | HTTP download (`dataset` tests) | `downloads[url]` is the body, or `{"status": code}` for an HTTP error. Downloaded URLs are recorded. |
 
 ## Rules
