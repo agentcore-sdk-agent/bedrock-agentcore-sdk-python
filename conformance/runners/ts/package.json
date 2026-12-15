@@ -1,0 +1,19 @@
+{
+  "name": "agentcore-conformance-runner-ts",
+  "private": true,
+  "type": "module",
+  "description": "Runs the shared Evaluation tests (conformance/evaluation) against ts-sdk",
+  "scripts": {
+    "evaluation": "tsx evaluation.ts",
+    "self-check": "tsx evaluation.ts --self-check",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "lossless-json": "^4.0.2",
+    "tsx": "^4.19.4"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.6.0"
+  }
+}

@@ -68,3 +68,28 @@ What each SDK exports. Names are re-cased per language; parameters can be keywor
 - The package's usual gates apply: vitest unit tests under `src/**/__tests__` meeting the coverage threshold, lint, type check and TSDoc.
 - The conformance runner is `conformance/runners/ts/evaluation.ts` (conformance/README.md, "TypeScript runner"). The work is done when `check.py` with `--lang ts` reports every test passing.
 **Tests:** none (packaging; checked by the ts-sdk build and the conformance run)
+
+### V-72: TypeScript signatures
+
+**Status:** accepted
+**Rule:** Constructors take one options object; the dependency options (types.md 3) are `awsCaller`, `clock`, `random`, `httpGetter` and `spanCollectorFactory`. Every client and runner also takes `region`, `credentialsProvider` and `clientConfig` (V-65). Methods that do I/O return a `Promise`.
+
+| Export | TypeScript signature |
+|---|---|
+| `EvaluationClient` | `new EvaluationClient({region?, integrationSource?, credentialsProvider?, clientConfig?, awsCaller?, clock?, spanCollectorFactory?})`; `run({evaluatorIds, sessionId, agentId?, logGroupName?, traceId?, referenceInputs?}) → Promise<EvaluationResult[]>`; `getEvaluatorLevel(evaluatorId) → Promise<Level>` |
+| `DatasetClient`, `RecommendationClient` | `new X({region?, integrationSource?, credentialsProvider?, clientConfig?, awsCaller?, clock?})` |
+| pass-through operations | `client.<op in lowerCamelCase>(params) → Promise<object>` (`client.listDatasetGenerations({...})`) |
+| waiters | `client.<waiter name>(params, waitConfig?: WaitConfig) → Promise<object \| undefined>` |
+| `convertStrandsToAdot` | `convertStrandsToAdot(spans: Span[]) → SpanDocument[]` (synchronous) |
+| `CloudWatchAgentSpanCollector` | `new CloudWatchAgentSpanCollector({logGroupName, region?, maxWaitSeconds?, pollIntervalSeconds?, credentialsProvider?, clientConfig?, awsCaller?, clock?})`; `collect(sessionId, startTime: Date, endTime: Date) → Promise<SpanDocument[]>` |
+| `codeEvaluatorHandler` | `codeEvaluatorHandler(fn: (input: EvaluatorInput, context: unknown) => EvaluatorOutput \| Promise<EvaluatorOutput>) → (event: unknown, context: unknown) => Promise<object>` |
+| `parseDataset`, `FileDatasetProvider` | `parseDataset(text, jsonLines: boolean) → Dataset`; `new FileDatasetProvider(path)`; `getDataset() → Promise<Dataset>` |
+| `DatasetManagementServiceProvider` | `new DatasetManagementServiceProvider({datasetId, versionId?, client?: DatasetClient, httpGetter?})`; `getDataset() → Promise<Dataset>` |
+| `PredefinedScenarioExecutor` | `new PredefinedScenarioExecutor(invoker: AgentInvoker, {clock?, random?}?)`; `runScenario(scenario: Scenario) → Promise<ScenarioRun>` |
+| `OnDemandEvaluationDatasetRunner` | `new OnDemandEvaluationDatasetRunner({region?, credentialsProvider?, clientConfig?, awsCaller?, clock?, random?}?)`; `run(config: EvaluationRunConfig, dataset: Dataset, invoker, spanCollector: SpanCollector) → Promise<RunResult>` |
+| `BatchEvaluationRunner` | `new BatchEvaluationRunner({region?, credentialsProvider?, clientConfig?, awsCaller?, clock?, random?}?)`; `runDatasetEvaluation(config: BatchEvaluationRunConfig, dataset, invoker) → Promise<BatchEvaluationResult>`; `fetchEvaluationEvents(result: BatchEvaluationResult) → Promise<object[]>` |
+| `EvaluationError` | `new EvaluationError(kind: ErrorKind, message: string, {code?, status?, reason?, cause?}?)`; an `AwsCaller` (including a test fake) raises service errors as `new EvaluationError("ServiceError", message, {code, cause})` |
+
+Config objects (`EvaluationRunConfig`, `BatchEvaluationRunConfig`, `WaitConfig`) are plain objects with the types.md fields; validation (V-22, V-61, V-69) happens in the method that receives them, not at construction.
+**Why:** The conformance runner (conformance/runners/ts) is written before the implementation and injects fakes through these names.
+**Tests:** none (the TypeScript conformance runner calls exactly these signatures)

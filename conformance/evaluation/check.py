@@ -15,7 +15,7 @@ Comparison rules (conformance/README.md, "Comparison"):
 """
 import argparse, json, pathlib, sys
 
-HERE = pathlib.Path(__file__).parent
+HERE = pathlib.Path(__file__).resolve().parent
 SUITES = ["adot", "client", "wait", "code_evaluator", "runner", "collector", "dataset", "scenario", "batch"]
 GREETINGS = json.loads((HERE.parents[1] / "spec" / "evaluation" / "data.json").read_text())["scenarios"]["greetings"]
 

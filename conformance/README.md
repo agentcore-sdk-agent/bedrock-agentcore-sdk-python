@@ -168,7 +168,7 @@ All test values are JSON; integers above 2^53 occur (`u64Fields` in `data.json`)
 - **Generated session ids** (`<scenarioId>-<uuid4>`, lowercase v4 UUID) become tokens wherever they appear: the first distinct id for a scenario is `{session:<scenarioId>}`, and later distinct ids for the same scenario are `{session:<scenarioId>#2}`, `#3` and so on, numbered by first appearance in the output.
 - **Errors**: `{"error": "<kind>"}` with a kind from `errors` in `data.json`, written `ServiceError:<Code>` for service errors. `Timeout` adds `message`. `Failed` adds `status`, and `reason` when the error carries one.
 - **Sleeps**: the list of every `Clock.sleep` the SDK made, in seconds, in order.
-- **Per suite**: `adot` writes the document list itself (not an object). `code_evaluator` writes `{input, response}`: the parsed event as the evaluator function saw it, and the Lambda response. The `runner` suite writes `evaluateCalls` (the `Evaluate` requests) and `results`; the other suites write `calls`.
+- **Per suite**: `adot` writes the document list itself (not an object). `code_evaluator` writes `{input, response}`: the parsed event as the evaluator function saw it, and the Lambda response. The `runner` suite writes `evaluateCalls` (the `Evaluate` requests) and `result` (the `scenarioResults` list); the other suites write `calls`.
 - **Serializing**: drop `undefined` members (never write `null` for them, except a waiter's `result`); dates match `^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$`.
 
 ### Comparison
@@ -197,19 +197,28 @@ In the `runner` suite, `evaluateCalls` compare as a multiset of per-session orde
 
 ## TypeScript runner
 
-To be written as `conformance/runners/ts/evaluation.ts` with the implementation (api.md, V-71). It has its own `conformance/runners/ts/package.json` (`"type": "module"`, depending on `lossless-json` and `tsx`), imports the SDK by relative path from `../../../ts-sdk/src/evaluation/index.ts`, and runs with `npx tsx`:
+`conformance/runners/ts/` holds the runner, written before the implementation so the SDK can't shape its own checks:
+- `evaluation.ts` drives the SDK through the signatures in api.md (V-72);
+- `fakes.ts` has the fakes above, as the SDK's interfaces;
+- `package.json` sets `"type": "module"` and depends on `lossless-json` and `tsx`.
+
+It imports the SDK from `ts-sdk/src/evaluation/index.ts` (override with `EVALUATION_SDK=<path>`), so run `npm install` in `ts-sdk/` too:
 
 ```bash
-cd conformance/runners/ts && npm install && cd ../../../ts-sdk
-npx tsx ../conformance/runners/ts/evaluation.ts > /tmp/evaluation-results-ts.json
-python3 ../conformance/evaluation/check.py "TypeScript SDK" /tmp/evaluation-results-ts.json --lang ts
+cd conformance/runners/ts && npm install
+npx tsx evaluation.ts > /tmp/evaluation-results-ts.json
+python3 ../../evaluation/check.py "TypeScript SDK" /tmp/evaluation-results-ts.json --lang ts
 ```
 
-The job is done when this reports 199/199 pass.
+The job is done when this reports 199/199 pass. Until then, an export the SDK doesn't have yet fails only the tests that need it (`"crash"` in the result).
 
-- **Big integers.** Read the test files with `lossless-json` and the number parser from the spec README (Integers), so unsafe `u64Fields` values arrive as `bigint`. Write results with a serializer that writes `bigint` as plain digits. Plain `JSON.parse` / `JSON.stringify` fail the adot, collector and V-02 tests.
-- **Fakes.** Implement the fakes above as the SDK's own interfaces (`AwsCaller`, `Clock`, `HttpGetter`, `SpanCollector`, `SpanCollectorFactory`, `AgentInvoker`); `tools/fakes.py` is the reference implementation. Raise fake service errors the way the AWS SDK does (a `ServiceException` with `name` = the code and `$fault`), so the SDK's own mapping to `ServiceError` is tested. Deep-copy `params` when recording a call (`structuredClone`), so later changes by the SDK don't alter the record. Map SDK errors to output by `err.kind`.
-- **Dates.** Convert ISO strings in fake responses to `Date`, and `Date` in recorded calls and results back to second-precision ISO.
+`npx tsx evaluation.ts --self-check` doesn't load the SDK: it writes each test's expected values as its result, which checks the runner's JSON round trip. check.py should report 199/199. `npm run typecheck` type-checks the runner.
+
+How it works:
+- **Big integers.** Test files are read with `lossless-json` and the number parser from the spec README (Integers), so unsafe `u64Fields` values arrive as `bigint`; results are written with `bigint` as plain digits.
+- **Fakes.** Service errors are raised as the SDK's `EvaluationError` of kind `ServiceError` with `code` set (the `AwsCaller` contract, types.md 3). Recorded `params` are deep-copied. A call sent to the wrong `service` (V-65) is recorded in `unexpected`, so the test fails. SDK errors are mapped to output by `err.kind`.
+- **Dates.** ISO strings in fake responses become `Date`; `Date` in recorded calls and results is written back as second-precision ISO.
+- **Changing it.** The runner is test infrastructure: change it only together with the spec or `tools/fakes.py`, never to make an SDK pass.
 
 ## Rules
 
