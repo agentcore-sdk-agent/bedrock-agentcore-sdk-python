@@ -7,7 +7,7 @@ Results use the neutral form described in conformance/README.md: camelCase field
 timestamps as ISO-8601 UTC strings, generated session ids replaced by "{session:<scenarioId>}".
 """
 import json, pathlib, re, sys, tempfile, threading, time as real_time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parents[2] / "evaluation" / "tools"))
@@ -148,6 +148,14 @@ def run_client(v):
         except AttributeError:
             out = {"error": "InvalidArgument"}
         return {**out, "calls": fake.calls}
+    if v["method"] == "steps":
+        client = new_client(v.get("client"), fake)
+        try:
+            for step in v["steps"]:
+                out = {"result": client.get_evaluator_level(step["evaluatorId"]) if step["method"] == "getEvaluatorLevel" else getattr(client, snake(step["op"]))(**step["args"])}
+        except Exception as e:
+            out = error_kind(e) or {"error": f"Unexpected:{e!r}"}
+        return {**out, "calls": fake.calls}
 
     class Collector:
         def __init__(self, log_group_name, region=None, max_wait_seconds=None, poll_interval_seconds=None):
@@ -163,7 +171,8 @@ def run_client(v):
         try:
             res = new_client(None, fake).run(evaluator_ids=a["evaluatorIds"], session_id=a["sessionId"], agent_id=a.get("agentId"), log_group_name=a.get("logGroupName"),
                                              trace_id=a.get("traceId"), reference_inputs=ReferenceInputs(assertions=ref.get("assertions"), expected_trajectory=ref.get("expectedTrajectory"),
-                                                                                                         expected_response=ref.get("expectedResponse")) if ref else None)
+                                                                                                         expected_response=ref.get("expectedResponse")) if ref else None,
+                                             **({"look_back_time": timedelta(seconds=a["lookBackTime"])} if "lookBackTime" in a else {}))
             out = {"result": res}
         except Exception as e:
             out = error_kind(e) or {"error": "InvalidArgument" if "Provide either" in str(e) else "InvalidLevel" if "Unknown evaluator level" in str(e) else f"Unexpected:{e!r}"}

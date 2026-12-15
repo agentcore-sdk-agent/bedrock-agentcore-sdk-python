@@ -4970,6 +4970,507 @@
      }
     ]
    }
+  },
+  {
+   "id": "C66",
+   "decisions": [
+    "V-24"
+   ],
+   "why": "an empty logGroupName counts as not given: the log group comes from agentId",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent",
+    "logGroupName": ""
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.Helpfulness",
+      "targets": "SESSION"
+     }
+    ]
+   }
+  },
+  {
+   "id": "C67",
+   "decisions": [
+    "V-24"
+   ],
+   "why": "an empty agentId and no logGroupName -> InvalidArgument, no calls",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "s",
+    "agentId": ""
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "expect": {
+    "error": "InvalidArgument",
+    "calls": []
+   }
+  },
+  {
+   "id": "C68",
+   "decisions": [
+    "V-73"
+   ],
+   "why": "lookBackTime sets the collection window",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent",
+    "lookBackTime": 3600
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 3600
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.Helpfulness",
+      "targets": "SESSION"
+     }
+    ]
+   }
+  },
+  {
+   "id": "C69",
+   "decisions": [
+    "V-73"
+   ],
+   "why": "lookBackTime 0 -> InvalidArgument before any call",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent",
+    "lookBackTime": 0
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "expect": {
+    "error": "InvalidArgument",
+    "calls": []
+   }
+  },
+  {
+   "id": "C70",
+   "decisions": [
+    "V-73"
+   ],
+   "why": "lookBackTime -60 -> InvalidArgument before any call",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent",
+    "lookBackTime": -60
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "expect": {
+    "error": "InvalidArgument",
+    "calls": []
+   }
+  },
+  {
+   "id": "C71",
+   "decisions": [
+    "V-12"
+   ],
+   "why": "a successful UpdateEvaluator through the same client forgets the remembered level",
+   "method": "steps",
+   "levels": {
+    "Builtin.Correctness": "TRACE"
+   },
+   "steps": [
+    {
+     "method": "getEvaluatorLevel",
+     "evaluatorId": "Builtin.Correctness"
+    },
+    {
+     "method": "passthrough",
+     "op": "UpdateEvaluator",
+     "args": {
+      "evaluatorId": "Builtin.Correctness"
+     }
+    },
+    {
+     "method": "getEvaluatorLevel",
+     "evaluatorId": "Builtin.Correctness"
+    }
+   ],
+   "responses": {
+    "UpdateEvaluator": [
+     {
+      "evaluatorId": "Builtin.Correctness"
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Correctness"
+      }
+     },
+     {
+      "op": "UpdateEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Correctness"
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Correctness"
+      }
+     }
+    ],
+    "result": "TRACE"
+   }
+  },
+  {
+   "id": "C72",
+   "decisions": [
+    "V-12"
+   ],
+   "why": "a successful DeleteEvaluator through the same client forgets the remembered level",
+   "method": "steps",
+   "levels": {
+    "Builtin.Correctness": "TRACE"
+   },
+   "steps": [
+    {
+     "method": "getEvaluatorLevel",
+     "evaluatorId": "Builtin.Correctness"
+    },
+    {
+     "method": "passthrough",
+     "op": "DeleteEvaluator",
+     "args": {
+      "evaluatorId": "Builtin.Correctness"
+     }
+    },
+    {
+     "method": "getEvaluatorLevel",
+     "evaluatorId": "Builtin.Correctness"
+    }
+   ],
+   "responses": {
+    "DeleteEvaluator": [
+     {
+      "evaluatorId": "Builtin.Correctness"
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Correctness"
+      }
+     },
+     {
+      "op": "DeleteEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Correctness"
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Correctness"
+      }
+     }
+    ],
+    "result": "TRACE"
+   }
   }
  ]
 }

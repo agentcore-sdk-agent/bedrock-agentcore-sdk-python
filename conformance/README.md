@@ -39,7 +39,7 @@ Every test lists the decisions it checks in `decisions`, and every decision ends
 | Suite | Tests (all / TypeScript) | What it checks | Spec |
 |---|---|---|---|
 | `adot` | 28 / 28 | Converting agent traces (Strands spans) to ADOT documents | core 1 |
-| `client` | 65 / 63 | `EvaluationClient.run`; every pass-through operation of the three clients | core 2, workflows 1, api |
+| `client` | 72 / 70 | `EvaluationClient.run`; every pass-through operation of the three clients | core 2, workflows 1, api |
 | `wait` | 24 / 22 | The "…AndWait" helpers of all three clients | workflows 3 |
 | `code_evaluator` | 12 / 11 | The code-based evaluator's Lambda contract | core 4 |
 | `runner` | 16 / 16 | The on-demand dataset runner | workflows 6 |
@@ -47,7 +47,7 @@ Every test lists the decisions it checks in `decisions`, and every decision ends
 | `dataset` | 20 / 20 | Dataset files and datasets from the dataset service | core 3, workflows 4 |
 | `scenario` | 19 / 3 | Predefined scenarios; simulation (Python only); V-68 rejection (TS and Rust only) | workflows 5, 8 |
 | `batch` | 30 / 29 | The batch evaluation runner | core 5, workflows 7 |
-| **Total** | **224 / 202** | | |
+| **Total** | **231 / 209** | | |
 
 Run against the Python SDK, from `python-sdk/`:
 
@@ -62,17 +62,19 @@ The spec says what every SDK must do; this section says where each SDK is today.
 
 | SDK | Result |
 |---|---|
-| Python | 181 of 221 pass |
-| TypeScript | no Evaluation support yet; target 202 of 202 |
+| Python | 184 of 228 pass |
+| TypeScript | no Evaluation support yet; target 209 of 209 |
 | Rust | no Evaluation support yet |
 
 Simulation (simulated scenarios, the actor, its prompt) is Python only. Those tests have `"langs": ["python"]`. TypeScript and Rust instead get V-68's tests (`"langs": ["ts", "rust"]`), which expect `Unsupported`.
 
-Python's 40 failures:
+Python's 44 failures:
 
 | Tests | Decision | Python today |
 |---|---|---|
 | C15 | V-11 | A failed evaluator lookup silently falls back to the SESSION level, and the fallback is cached |
+| C71, C72 | V-12 | The level cache is never cleared, so a level changed by `update_evaluator` is still used |
+| C69, C70 | V-73 | A zero or negative `look_back_time` isn't rejected |
 | C19, C38 | V-23 | The allow-list has the typo `list_dataset_generation`, so `list_dataset_generations` can't be called |
 | W02, W15, W17 | V-16 | Waiters read the reason from `statusReasons`, which neither `GetEvaluator` nor `GetDataset` returns, so the reason is always "Unknown" |
 | W05, W21 | V-16 | The reason is only in the message text (`"['quota']"`), not available as the field's value |
@@ -128,11 +130,12 @@ All test values are JSON; integers above 2^53 occur (`u64Fields` in `data.json`)
 | Suite | Fields | Meaning |
 |---|---|---|
 | `adot` | `input` | `Span[]` exactly as types.md 1 defines it; call `convertStrandsToAdot(input)` |
-| `client` | `method` | `"run"` or `"passthrough"` |
+| `client` | `method` | `"run"`, `"passthrough"` or `"steps"` |
 | | `client` | `EvaluationClient` (default), `DatasetClient` or `RecommendationClient` |
 | | `args` | `run`'s arguments, or the pass-through operation's parameters |
 | | `op` | the operation, for `passthrough` |
 | | `pyArgs` | Python-only keyword arguments; other runners ignore them |
+| | `steps` | for `steps`: calls made one after another on one client, each `{"method": "getEvaluatorLevel", "evaluatorId"}` or `{"method": "passthrough", "op", "args"}`; the result is the last call's |
 | | `collectedSpans` | what the fake `SpanCollector` returns |
 | | `levels`, `evaluateErrors`, `evaluateMode`, `responses` | fake service setup (Fakes) |
 | `wait` | `client`, `method` | the waiter, by its `data.json` name (`createEvaluatorAndWait`) |
@@ -211,9 +214,9 @@ npx tsx evaluation.ts > /tmp/evaluation-results-ts.json
 python3 ../../evaluation/check.py "TypeScript SDK" /tmp/evaluation-results-ts.json --lang ts
 ```
 
-The job is done when this reports 202/202 pass. Until then, an export the SDK doesn't have yet fails only the tests that need it (`"crash"` in the result).
+The job is done when this reports 209/209 pass. Until then, an export the SDK doesn't have yet fails only the tests that need it (`"crash"` in the result).
 
-`npx tsx evaluation.ts --self-check` doesn't load the SDK: it writes each test's expected values as its result, which checks the runner's JSON round trip. check.py should report 202/202. `npm run typecheck` type-checks the runner.
+`npx tsx evaluation.ts --self-check` doesn't load the SDK: it writes each test's expected values as its result, which checks the runner's JSON round trip. check.py should report 209/209. `npm run typecheck` type-checks the runner.
 
 How it works:
 - **Big integers.** Test files are read with `lossless-json` and the number parser from the spec README (Integers), so unsafe `u64Fields` values arrive as `bigint`; results are written with `bigint` as plain digits.

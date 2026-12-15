@@ -76,7 +76,7 @@ What each SDK exports. Names are re-cased per language; parameters can be keywor
 
 | Export | TypeScript signature |
 |---|---|
-| `EvaluationClient` | `new EvaluationClient({region?, integrationSource?, credentialsProvider?, clientConfig?, awsCaller?, clock?, spanCollectorFactory?})`; `run({evaluatorIds, sessionId, agentId?, logGroupName?, traceId?, referenceInputs?}) → Promise<EvaluationResult[]>`; `getEvaluatorLevel(evaluatorId) → Promise<Level>` |
+| `EvaluationClient` | `new EvaluationClient({region?, integrationSource?, credentialsProvider?, clientConfig?, awsCaller?, clock?, spanCollectorFactory?})`; `run({evaluatorIds, sessionId, agentId?, logGroupName?, traceId?, referenceInputs?, lookBackTime?}) → Promise<EvaluationResult[]>`; `getEvaluatorLevel(evaluatorId) → Promise<Level>` |
 | `DatasetClient`, `RecommendationClient` | `new X({region?, integrationSource?, credentialsProvider?, clientConfig?, awsCaller?, clock?})` |
 | pass-through operations | `client.<op in lowerCamelCase>(params) → Promise<object>` (`client.listDatasetGenerations({...})`) |
 | waiters | `client.<waiter name>(params, waitConfig?: WaitConfig) → Promise<object \| undefined>` |

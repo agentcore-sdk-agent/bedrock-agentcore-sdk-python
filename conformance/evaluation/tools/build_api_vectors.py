@@ -119,6 +119,18 @@ for client, planes in DATA["passthrough"].items():  # V-23: every allow-listed o
 c(["V-26"], "an empty traceId counts as not given: TRACE targets every trace", {"evaluatorIds": [CO], "sessionId": "s", "agentId": "my-agent", "traceId": ""}, SPANS3, {CO: "TRACE"},
   {"collector": COLL(LG, "s"), "calls": [GE(CO), EV(CO, SPANS3, {"traceIds": T[:3]})], "result": [R(CO, T[:3])]})
 
+c(["V-24"], "an empty logGroupName counts as not given: the log group comes from agentId", {"evaluatorIds": [H], "sessionId": "s", "agentId": "my-agent", "logGroupName": ""}, SPANS3, {H: "SESSION"},
+  {"collector": COLL(LG, "s"), "calls": [GE(H), EV(H, SPANS3)], "result": [R(H, "SESSION")]})
+c(["V-24"], "an empty agentId and no logGroupName -> InvalidArgument, no calls", {"evaluatorIds": [H], "sessionId": "s", "agentId": ""}, SPANS3, {H: "SESSION"}, {"error": "InvalidArgument", "calls": []})
+c(["V-73"], "lookBackTime sets the collection window", {"evaluatorIds": [H], "sessionId": "s", "agentId": "my-agent", "lookBackTime": 3600}, SPANS3, {H: "SESSION"},
+  {"collector": {**COLL(LG, "s"), "windowSeconds": 3600}, "calls": [GE(H), EV(H, SPANS3)], "result": [R(H, "SESSION")]})
+for bad in (0, -60):
+    c(["V-73"], f"lookBackTime {bad} -> InvalidArgument before any call", {"evaluatorIds": [H], "sessionId": "s", "agentId": "my-agent", "lookBackTime": bad}, SPANS3, {H: "SESSION"}, {"error": "InvalidArgument", "calls": []})
+for op in ("UpdateEvaluator", "DeleteEvaluator"):
+    C.append({"decisions": ["V-12"], "why": f"a successful {op} through the same client forgets the remembered level", "method": "steps", "levels": {CO: "TRACE"},
+              "steps": [{"method": "getEvaluatorLevel", "evaluatorId": CO}, {"method": "passthrough", "op": op, "args": {"evaluatorId": CO}}, {"method": "getEvaluatorLevel", "evaluatorId": CO}],
+              "responses": {op: [{"evaluatorId": CO}]}, "expect": {"calls": [GE(CO), {"op": op, "params": {"evaluatorId": CO}}, GE(CO)], "result": "TRACE"}})
+
 # ---------------- polling (*_and_wait) ----------------
 W = []
 def w(d, why, method, args, responses, expect, waitConfig=None, langs=None, client="EvaluationClient"):
