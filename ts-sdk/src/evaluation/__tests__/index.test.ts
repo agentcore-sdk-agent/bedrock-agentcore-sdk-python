@@ -9,6 +9,17 @@ describe('evaluation exports', () => {
     expect(evaluation.EvaluationError).toBe(EvaluationError)
   })
 
+  it('include the clients and the span collector', () => {
+    expect(Object.keys(evaluation)).toEqual(
+      expect.arrayContaining([
+        'EvaluationClient',
+        'DatasetClient',
+        'RecommendationClient',
+        'CloudWatchAgentSpanCollector',
+      ])
+    )
+  })
+
   it('include EvaluationError in the code-evaluator entry point', () => {
     expect(codeEvaluator.EvaluationError).toBe(EvaluationError)
   })

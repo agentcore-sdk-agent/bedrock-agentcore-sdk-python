@@ -1,5 +1,6 @@
-import { SpanKind, SpanStatusCode } from '@opentelemetry/api'
+import { SpanKind, SpanStatusCode, context, trace } from '@opentelemetry/api'
 import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base'
+import * as otel2 from '@opentelemetry/sdk-trace-base-v2'
 import { describe, expect, it } from 'vitest'
 
 import { convertStrandsToAdot, fromReadableSpan } from '../adot.js'
@@ -193,6 +194,35 @@ describe('fromReadableSpan', () => {
     })
     expect(converted.parent).toBeUndefined()
     expect(convertStrandsToAdot([converted])[0]).toMatchObject({ kind: 'CLIENT', status: { code: 'ERROR' } })
+  })
+
+  it('converts an OpenTelemetry 2.x ReadableSpan, with its parent and scope', () => {
+    const exporter = new otel2.InMemorySpanExporter()
+    const provider = new otel2.BasicTracerProvider({ spanProcessors: [new otel2.SimpleSpanProcessor(exporter)] })
+    const tracer = provider.getTracer('strands.telemetry.tracer', '2.0.0')
+
+    const parent = tracer.startSpan('invoke_agent')
+    const child = tracer.startSpan(
+      'execute_tool',
+      { kind: SpanKind.INTERNAL, startTime: [1765000000, 123456789] },
+      trace.setSpan(context.active(), parent)
+    )
+    child.setStatus({ code: SpanStatusCode.OK })
+    child.end([1765000002, 623456789])
+
+    const [readable] = exporter.getFinishedSpans()
+    const converted = fromReadableSpan(readable!)
+
+    expect(converted).toMatchObject({
+      name: 'execute_tool',
+      context: { traceId: parent.spanContext().traceId, spanId: child.spanContext().spanId },
+      parent: { spanId: parent.spanContext().spanId },
+      kind: 'INTERNAL',
+      status: { code: 'OK' },
+      startTimeUnixNano: START,
+      endTimeUnixNano: END,
+      scope: { name: 'strands.telemetry.tracer', version: '2.0.0' },
+    })
   })
 
   it('maps the parent, small timestamps and an unended span', () => {
