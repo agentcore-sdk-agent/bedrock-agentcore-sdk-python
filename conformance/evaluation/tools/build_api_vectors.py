@@ -116,6 +116,8 @@ for client, planes in DATA["passthrough"].items():  # V-23: every allow-listed o
                   "args": {"someParam": "v", "nested": {"n": 1}}, "pyArgs": {"someParam": "v", "nested": {"n": 1}},
                   "responses": {op: [{"echo": op, "items": [1, 2]}]},
                   "expect": {"calls": [{"op": op, "params": {"someParam": "v", "nested": {"n": 1}}}], "result": {"echo": op, "items": [1, 2]}}})
+c(["V-26"], "an empty traceId counts as not given: TRACE targets every trace", {"evaluatorIds": [CO], "sessionId": "s", "agentId": "my-agent", "traceId": ""}, SPANS3, {CO: "TRACE"},
+  {"collector": COLL(LG, "s"), "calls": [GE(CO), EV(CO, SPANS3, {"traceIds": T[:3]})], "result": [R(CO, T[:3])]})
 
 # ---------------- polling (*_and_wait) ----------------
 W = []

@@ -118,6 +118,10 @@ for why, content in (("text that isn't JSON", "{not json"), ("no scenarios key",
                      ("turns is null", json.dumps({"scenarios": [{"scenario_id": "x", "turns": None}]})),
                      ("a turn without input", json.dumps({"scenarios": [{"scenario_id": "x", "turns": [{"expected_response": "a"}]}]}))):
     dfile(["V-42"], f"{why} -> InvalidDataset", "json", content, {"error": "InvalidDataset"})
+dfile(["V-42"], "a key repeated with a different value -> InvalidDataset", "json",
+      '{"scenarios": [{"scenario_id": "a", "scenario_id": "b", "input": "hi"}]}', {"error": "InvalidDataset"})
+dfile(["V-42"], "a key repeated with the same value is accepted", "jsonl",
+      '{"scenario_id": "a", "input": "hi", "input": "hi"}', {"result": {"scenarios": [{"type": "predefined", "scenarioId": "a", "turns": [{"input": "hi"}]}]}})
 
 # ---------------------------------------------------------------- scenario execution
 S = []

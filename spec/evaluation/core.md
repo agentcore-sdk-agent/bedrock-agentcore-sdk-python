@@ -105,8 +105,8 @@ Targets are split into consecutive requests of at most `constants.maxTargetIdsPe
 ### V-26: Restricting to one trace
 
 **Status:** accepted
-**Rule:** With `traceId`, a `TRACE` evaluator gets exactly one request targeting `[traceId]`, whether or not any span has that trace, and a `TOOL_CALL` evaluator targets only that trace's tool spans. `SESSION` requests don't change.
-**Tests:** C06, C08, C27
+**Rule:** An empty `traceId` (`""`) counts as not given (an exception to README, Optional values). With `traceId`, a `TRACE` evaluator gets exactly one request targeting `[traceId]`, whether or not any span has that trace, and a `TOOL_CALL` evaluator targets only that trace's tool spans. `SESSION` requests don't change.
+**Tests:** C06, C08, C27, C65
 
 ### V-27: Tool spans, and evaluators with nothing to evaluate
 
@@ -157,8 +157,9 @@ Dataset files and dataset-service downloads have the same format, with snake_cas
 ### V-42: Dataset validation
 
 **Status:** accepted
-**Rule:** These are `InvalidDataset`: text that isn't valid JSON; no `scenarios` key, `scenarios` that isn't a list, or no scenarios; a scenario or JSON Lines line that isn't an object; a scenario without a non-empty string `scenario_id`; duplicate `scenario_id`s; `turns` that is empty or not a list; a turn that isn't an object or has no `input`; an `input` that is neither a string nor an object; `expected_response` that isn't a non-empty string; `assertions` or `expected_trajectory` that isn't a list of non-empty strings; a `scenario_description` that isn't a string; `metadata` that isn't an object; `max_turns` that isn't an integer (booleans aren't integers) or is below 1; an `actor_profile` that isn't an object, or whose `context` or `goal` isn't a string or whose `traits` isn't an object. A scenario with both `turns` and `input` uses `turns` and ignores `input`. These checks apply only to the fields of the scenario's kind.
-**Tests:** D06, D07, D08, D09, D10, D15, D16, D17, D18
+**Rule:** These are `InvalidDataset`: text that isn't valid JSON; a JSON object (anywhere in the text or a JSON Lines line) that repeats a key with a different value (repeating it with the same value is accepted, because a lossless parser can't tell `4` from `4.0`); no `scenarios` key, `scenarios` that isn't a list, or no scenarios; a scenario or JSON Lines line that isn't an object; a scenario without a non-empty string `scenario_id`; duplicate `scenario_id`s; `turns` that is empty or not a list; a turn that isn't an object or has no `input`; an `input` that is neither a string nor an object; `expected_response` that isn't a non-empty string; `assertions` or `expected_trajectory` that isn't a list of non-empty strings; a `scenario_description` that isn't a string; `metadata` that isn't an object; `max_turns` that isn't an integer (booleans aren't integers) or is below 1; an `actor_profile` that isn't an object, or whose `context` or `goal` isn't a string or whose `traits` isn't an object. A scenario with both `turns` and `input` uses `turns` and ignores `input`. These checks apply only to the fields of the scenario's kind.
+**Why:** A repeated key is almost always an editing mistake; keeping one of the values silently would hide it. The rule matches what `lossless-json` (README, Integers) does.
+**Tests:** D06, D07, D08, D09, D10, D15, D16, D17, D18, D19, D20
 
 ## 4. Code evaluators
 
