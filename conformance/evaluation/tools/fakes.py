@@ -16,13 +16,17 @@ def service_error(code, op):
     return getattr(_Exceptions, code, ClientError)({"Error": {"Code": code, "Message": f"fake {code}"}}, op)
 
 
+INSTANCES = []  # every FakeServices created for the current test; the runner reports their `unexpected` calls
+
+
 class FakeServices:
     """Implements the fake semantics documented in build_api_vectors.py. One instance stands in for both the
     data-plane and control-plane boto3 clients; `calls` records (op, params) in order."""
     exceptions = _Exceptions
 
     def __init__(self, v):
-        self.v, self.calls, self._seq, self._evaluate_n = v, [], {}, 0
+        self.v, self.calls, self.unexpected, self._seq, self._evaluate_n = v, [], [], {}, 0
+        INSTANCES.append(self)
 
     def call(self, op, params):
         self.calls.append({"op": op, "params": copy.deepcopy(params)})
@@ -32,7 +36,7 @@ class FakeServices:
             if isinstance(lvl, dict):
                 raise service_error(lvl["error"], op)
             return {"evaluatorId": params["evaluatorId"], "level": lvl}
-        if op == "Evaluate":
+        if op == "Evaluate" and "Evaluate" not in v.get("responses", {}):
             n, self._evaluate_n = self._evaluate_n, self._evaluate_n + 1
             errs = v.get("evaluateErrors", {})
             code = errs.get(str(n)) or errs.get(params["evaluatorId"])
@@ -43,7 +47,8 @@ class FakeServices:
             t = params.get("evaluationTarget", {})
             return {"evaluationResults": [{"evaluatorId": params["evaluatorId"], "targets": t.get("traceIds") or t.get("spanIds") or "SESSION"}]}
         seq = v.get("responses", {}).get(op)
-        if seq is None:
+        if seq is None:  # recorded on a side channel too, because the SDK may swallow the error (V-37)
+            self.unexpected.append(op)
             raise AssertionError(f"unexpected call {op}")
         i = self._seq.get(op, 0)
         self._seq[op] = i + 1
@@ -89,21 +94,45 @@ def error_kind(e):
         return {"error": f"ServiceError:{e.response['Error']['Code']}"}
     if isinstance(e, TimeoutError):
         return {"error": "Timeout", "message": str(e)}
-    m = re.match(r"Reached (\w+):", str(e))
-    if isinstance(e, RuntimeError) and m:
-        return {"error": "Failed", "status": m.group(1)}
+    m = re.match(r"Reached (\w+): (.*)$", str(e), re.S)
+    if isinstance(e, RuntimeError) and m:  # Python's error carries the reason only as text
+        return {"error": "Failed", "status": m.group(1), "reason": m.group(2)}
     return None
 
 
 SESSION_RE = re.compile(r"^(?P<sid>.+)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
+def session_tokens(ids):
+    """Map generated session ids ("<scenario>-<uuid4>") to tokens: the first distinct id seen for a scenario is
+    "{session:<scenario>}", later distinct ids for the same scenario are "{session:<scenario>#2}", "#3", ...
+    `ids` must be in order of first appearance."""
+    out, count = {}, {}
+    for sid in ids:
+        m = SESSION_RE.match(sid)
+        if m and sid not in out:
+            n = count[m["sid"]] = count.get(m["sid"], 0) + 1
+            out[sid] = m["sid"] if n == 1 else f"{m['sid']}#{n}"
+    return out
+
+
 def tokenize_sessions(obj, sessions):
-    """Replace generated session ids ("<scenario>-<uuid4>") by "{session:<scenario>}"."""
+    """Replace generated session ids by tokens. `sessions` is any iterable of the generated ids, in order of first
+    appearance (a dict's keys work)."""
+    if not isinstance(sessions, Tokens):
+        sessions = Tokens(session_tokens(list(sessions)))
+    return _tokenize(obj, sessions)
+
+
+class Tokens(dict):
+    pass
+
+
+def _tokenize(obj, sessions):
     if isinstance(obj, str):
         return f"{{session:{sessions[obj]}}}" if obj in sessions else obj
     if isinstance(obj, list):
-        return [tokenize_sessions(x, sessions) for x in obj]
+        return [_tokenize(x, sessions) for x in obj]
     if isinstance(obj, dict):
-        return {k: tokenize_sessions(x, sessions) for k, x in obj.items()}
+        return {k: _tokenize(x, sessions) for k, x in obj.items()}
     return obj

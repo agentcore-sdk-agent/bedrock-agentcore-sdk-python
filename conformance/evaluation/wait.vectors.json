@@ -151,7 +151,8 @@
      10
     ],
     "error": "Failed",
-    "status": "CREATE_FAILED"
+    "status": "CREATE_FAILED",
+    "reason": "$absent"
    }
   },
   {
@@ -398,7 +399,10 @@
     ],
     "sleeps": [],
     "error": "Failed",
-    "status": "FAILED"
+    "status": "FAILED",
+    "reason": [
+     "quota"
+    ]
    }
   },
   {
@@ -731,7 +735,8 @@
     ],
     "sleeps": [],
     "error": "Failed",
-    "status": "CREATE_FAILED"
+    "status": "CREATE_FAILED",
+    "reason": "no log group"
    }
   },
   {
@@ -962,7 +967,8 @@
     ],
     "sleeps": [],
     "error": "Failed",
-    "status": "UPDATE_FAILED"
+    "status": "UPDATE_FAILED",
+    "reason": "bad row"
    }
   },
   {
@@ -1094,7 +1100,8 @@
      10
     ],
     "error": "Failed",
-    "status": "DELETE_FAILED"
+    "status": "DELETE_FAILED",
+    "reason": "in use"
    }
   },
   {
@@ -1299,7 +1306,7 @@
    "decisions": [
     "V-16"
    ],
-   "why": "start_recommendation_and_wait: FAILED -> Failed; timeout lists the one success status",
+   "why": "start_recommendation_and_wait: FAILED -> Failed with recommendationResult as the reason",
    "client": "RecommendationClient",
    "method": "startRecommendationAndWait",
    "args": {
@@ -1343,7 +1350,10 @@
     ],
     "sleeps": [],
     "error": "Failed",
-    "status": "FAILED"
+    "status": "FAILED",
+    "reason": {
+     "error": "no traces"
+    }
    }
   },
   {
@@ -1408,7 +1418,8 @@
      10
     ],
     "error": "Failed",
-    "status": "ERROR"
+    "status": "ERROR",
+    "reason": "role revoked"
    }
   },
   {

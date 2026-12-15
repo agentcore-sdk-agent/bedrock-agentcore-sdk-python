@@ -9,7 +9,7 @@ Pure functions: the same input always gives the same output, with no clock, call
 ### V-01: Neutral span input
 
 **Status:** accepted
-**Rule:** The converter takes `Span` values (types.md 1): hex ids in either case, integer nanosecond timestamps, and span kind and status code by enum *name* (`INTERNAL`, `ERROR`). Each SDK adapts its OpenTelemetry span type to `Span`; that adapter is outside this spec.
+**Rule:** The converter takes `Span` values (types.md 1): hex ids in either case, u64 nanosecond timestamps, and span kind and status code by enum *name* (`INTERNAL`, `ERROR`). Each SDK also exports an adapter from its OpenTelemetry SDK's finished-span type to `Span` (`fromReadableSpan` in TypeScript, converting `[seconds, nanos]` hrtime to u64 with bigint arithmetic); the adapter isn't covered by shared tests.
 **Why:** OpenTelemetry SDKs differ: JavaScript uses `[seconds, nanos]` tuples, Python integers and enum objects.
 **Tests:** A01, A16
 
@@ -18,24 +18,24 @@ Pure functions: the same input always gives the same output, with no clock, call
 **Status:** accepted
 **Rule:** Nanosecond timestamps stay exact unsigned 64-bit integers from input to output, including in JSON (README, Integers).
 **Why:** Current timestamps (about 1.77 × 10¹⁸) are above JavaScript's `Number.MAX_SAFE_INTEGER`.
-**Tests:** A01, A22
+**Tests:** A01, A22, C28, K09
 
 ### V-03: Id format
 
 **Status:** accepted
-**Rule:** `traceId` and `spanId` are written lowercase, left-padded with zeros to 32 and 16 hex characters. A span without a parent has `parentSpanId: null`.
+**Rule:** `traceId`, `spanId` and `parentSpanId` are written lowercase, left-padded with zeros to 32, 16 and 16 hex characters. A span without a parent has `parentSpanId: null`. Ids that aren't hex, or are longer than that, are outside the input contract.
 **Tests:** A11, A18
 
 ### V-04: Spans that can't be converted
 
 **Status:** accepted
-**Rule:** A span without ids or without both timestamps produces no documents and is skipped (the caller may log it). A span produces either all its documents or none. Skipping a span doesn't affect the others.
-**Tests:** A19, A20
+**Rule:** A span without `context`, or without either of its two timestamps, produces no documents and is skipped (the caller may log it). A span produces either all its documents or none. Skipping a span doesn't affect the others.
+**Tests:** A19, A20, A24
 
 ### V-05: Span documents and conversation records
 
 **Status:** accepted
-**Rule:** Every span produces a span document with the fields in `adot.spanDocumentFields`: `durationNano` = end − start, `scope` = `{name, version}`, `attributes` = the span's attributes. The span then produces a conversation record if, reading its events in order:
+**Rule:** Every span produces a span document with the fields in `adot.spanDocumentFields`: `name` (default `""`), `flags` = `context.traceFlags`, `durationNano` = end − start, `status` = `{code}` (the description isn't copied), `scope` = `{name, version}`, `attributes` = the span's attributes. The span then produces a conversation record if, reading its events in order:
 - `gen_ai.user.message` with non-empty `content` → input message `{"role": "user", "content": {"content": <content>}}`;
 - `gen_ai.assistant.message` with non-empty `content` → input message `{"role": "assistant", "content": {"content": <content>}}`;
 - `gen_ai.choice` with non-empty `message` → output message `{"role": "assistant", "content": {"message": <message>, "finish_reason": <finish_reason>}}`, leaving out `finish_reason` when it is empty or missing;
@@ -67,19 +67,19 @@ The record is produced when `input` and `output` are both non-empty. Body: `{"ou
 **Status:** question
 **Rule:** Conversation and tool records have the fields in `adot.logRecordFields`: `timeUnixNano` = span end, `observedTimeUnixNano` = span end + `adot.observedTimeOffsetNs`, `severityNumber` = `adot.logSeverityNumber`, `severityText` = `""`, `flags` = `adot.logFlags`, `scope` = `{name}` (no version), `attributes` = `{"event.name": <scope name>}`. A span's documents are ordered span document, conversation record, tool record.
 **Question:** `event.name` set to the scope name looks unintended. Confirm with the service team.
-**Tests:** A01, A06
+**Tests:** A01, A06, A25
 
 ### V-32: Values pass through unchanged
 
 **Status:** accepted
 **Rule:** Message text and attribute values pass through unchanged: no truncation (even at 64 KiB), no re-encoding, and integer, float, bool and list types kept. Documents come out in input span order.
-**Tests:** A14, A15, A21, A22
+**Tests:** A14, A15, A21, A22, A26
 
 ### V-33: Missing scope or resource
 
 **Status:** accepted
-**Rule:** A span without a scope gets `scope: {name: "", version: ""}`; a span without a resource gets `resource: {attributes: {}}`.
-**Tests:** A17
+**Rule:** A span without a scope gets `scope: {name: "", version: ""}`, and a scope without a version gets `version: ""`; its log records get `scope: {name}` as usual. A span without a resource gets `resource: {attributes: {}}`.
+**Tests:** A17, A27
 
 ## 2. Request planning
 
@@ -105,8 +105,8 @@ Targets are split into consecutive requests of at most `constants.maxTargetIdsPe
 ### V-26: Restricting to one trace
 
 **Status:** accepted
-**Rule:** With `traceId`, `TRACE` requests target only that trace and `TOOL_CALL` requests only that trace's tool spans. `SESSION` requests don't change.
-**Tests:** C06, C08
+**Rule:** With `traceId`, a `TRACE` evaluator gets exactly one request targeting `[traceId]`, whether or not any span has that trace, and a `TOOL_CALL` evaluator targets only that trace's tool spans. `SESSION` requests don't change.
+**Tests:** C06, C08, C27
 
 ### V-27: Tool spans, and evaluators with nothing to evaluate
 
@@ -118,19 +118,19 @@ Targets are split into consecutive requests of at most `constants.maxTargetIdsPe
 
 **Status:** accepted
 **Rule:** A level not in `constants.levels` is `InvalidLevel`.
-**Tests:** C16
+**Tests:** C16, C25, R11
 
 ### V-14: Reference inputs
 
 **Status:** accepted
 **Rule:** Reference inputs become `evaluationReferenceInputs` entries, each with `context: {spanContext: {sessionId, traceId?}}`, in this order:
-1. If there are `assertions` or an `expectedTrajectory`: one entry without `traceId`, with `assertions: [{text}]` and `expectedTrajectory: {toolNames}` for whichever is set (an empty list counts as set).
+1. If `assertions` or `expectedTrajectory` is non-empty: one entry without `traceId`, with `assertions: [{text}]` and `expectedTrajectory: {toolNames}` for each non-empty one. An empty list counts as unset here, because the service requires at least one item (V-56 differs on purpose).
 2. `expectedResponse` as a string: one entry `expectedResponse: {text}` for `traceId` if given, otherwise for the last trace id (V-10 order). With neither, no entry.
 3. `expectedResponse` as a map: one entry per pair, in map order.
-4. In the on-demand runner, the *i*-th turn's `expectedResponse` → an entry for the *i*-th trace id. Turns beyond the number of traces add none.
+4. In the on-demand runner, the *i*-th turn's `expectedResponse` → an entry for the *i*-th trace id (V-10 order). A turn without one adds nothing (later turns keep their own index), and turns beyond the number of traces add nothing.
 
 The same entries go on every request for the session. With no entries the key is left out.
-**Tests:** C11, C12, C13, C14, R01
+**Tests:** C11, C12, C13, C14, C26, R01, R12
 
 ### V-28: Reading Evaluate responses
 
@@ -157,31 +157,31 @@ Dataset files and dataset-service downloads have the same format, with snake_cas
 ### V-42: Dataset validation
 
 **Status:** accepted
-**Rule:** These are `InvalidDataset`: text that isn't valid JSON; no `scenarios` key, or no scenarios; a scenario without a string `scenario_id`; duplicate `scenario_id`s; `turns` that is empty, `null` or not a list; a turn without `input`; `max_turns` below 1.
+**Rule:** These are `InvalidDataset`: text that isn't valid JSON; no `scenarios` key, `scenarios` that isn't a list, or no scenarios; a scenario or JSON Lines line that isn't an object; a scenario without a non-empty string `scenario_id`; duplicate `scenario_id`s; `turns` that is empty, `null` or not a list; a turn that isn't an object or has no `input`; an `input` that is neither a string nor an object; `expected_response` that isn't a string; `assertions` or `expected_trajectory` that isn't a list of strings; `metadata` that isn't an object; `max_turns` that isn't an integer (booleans aren't integers) or is below 1; an `actor_profile` that isn't an object, or whose `context` or `goal` isn't a string or whose `traits` isn't an object. A scenario with both `turns` and `input` uses `turns` and ignores `input`.
 **Tests:** D06, D07, D08, D09, D10, D15, D16, D17, D18
 
 ## 4. Code evaluators
 
-A code evaluator is the caller's function `(EvaluatorInput, context) → EvaluatorOutput`, wrapped (a decorator in Python) into a Lambda handler.
+A code evaluator is the caller's function `(EvaluatorInput, context) → EvaluatorOutput`, sync or async, wrapped (a decorator in Python, `codeEvaluatorHandler(fn)` in TypeScript) into a Lambda handler `(event, context) → response` (async in TypeScript). `InvalidEvent` and `InvalidOutput` are thrown from the handler, so Lambda reports a function error; errors thrown by the caller's function propagate unchanged.
 
 ### V-19: The Lambda event
 
 **Status:** question
-**Rule:** The event must have `evaluationLevel` and `evaluationInput.sessionSpans`, otherwise `InvalidEvent`. `targetTraceId` is the first of `evaluationTarget.traceIds` and `targetSpanId` the first of `evaluationTarget.spanIds`. `schemaVersion` defaults to `codeEvaluator.defaultSchemaVersion`. Each `evaluationReferenceInputs` entry becomes a `ReferenceInput` with `assertions` defaulting to `[]` and other keys kept. `null` for `evaluationTarget` or `evaluationReferenceInputs` means none.
+**Rule:** The event must have `evaluationLevel` and `evaluationInput.sessionSpans`, otherwise `InvalidEvent`. `targetTraceId` is the first of `evaluationTarget.traceIds` and `targetSpanId` the first of `evaluationTarget.spanIds`. `schemaVersion` defaults to `codeEvaluator.defaultSchemaVersion`. Each `evaluationReferenceInputs` entry becomes a `ReferenceInput` with `assertions` defaulting to `[]` and other keys kept; the snake_case keys in `codeEvaluator.referenceAliases` are accepted as aliases for their camelCase names. `null` for `evaluationTarget` or `evaluationReferenceInputs` means none.
 **Question:** Only the first target is exposed, so an event with several targets loses the rest. Confirm with the service team whether events can have several.
 **Tests:** E01, E02, E03, E04, E05, E06, E07
 
 ### V-21: The evaluator's output
 
 **Status:** accepted
-**Rule:** An output needs `label` unless `errorCode` is set; otherwise it is `InvalidOutput`. In SDKs where the function can return a value that isn't an `EvaluatorOutput` (such as a plain map in Python), that is also `InvalidOutput`.
+**Rule:** An output needs a non-empty `label` unless a non-empty `errorCode` is set; otherwise it is `InvalidOutput`. A return value that isn't an output (in Python, anything but an `EvaluatorOutput`; in TypeScript, anything but a non-null object) is also `InvalidOutput`. Keys other than `codeEvaluator.outputFields` are dropped.
 **Tests:** E08, E09, E10
 
 ### V-20: The Lambda response
 
 **Status:** accepted
 **Rule:** The response is the output's set fields only; unset fields are left out, never `null`.
-**Tests:** E11
+**Tests:** E01, E02, E03, E04, E05, E09, E11
 
 ## 5. Batch requests and results
 
@@ -196,14 +196,14 @@ A code evaluator is the caller's function `(EvaluatorInput, context) → Evaluat
 **Status:** accepted
 **Rule:** The time range runs from the earliest submitted scenario's `startTime` to the latest one's `endTime`.
 - CloudWatch → `{cloudWatchLogs: {serviceNames, logGroupNames, filterConfig: {timeRange: {startTime, endTime}, sessionIds}}}`, with `sessionIds` (dataset order) left out if empty.
-- Online evaluation config → `{onlineEvaluationConfigSource: {onlineEvaluationConfigArn, sessionFilterConfig?: {startTime, endTime}}}`, with `sessionFilterConfig` only when `useInvocationTimeRange` is true.
+- Online evaluation config → `{onlineEvaluationConfigSource: {onlineEvaluationConfigArn, timeRange?: {startTime, endTime}}}`, with `timeRange` only when `useInvocationTimeRange` is true.
 **Tests:** B01, B07
 
 ### V-56: Ground truth
 
 **Status:** accepted
-**Rule:** A scenario's inline ground truth has `assertions: [{text}]` when it has assertions, and for predefined scenarios `expectedTrajectory: {toolNames}` when set (even if empty) and `turns: [{input: {prompt}, expectedResponse?: {text}}]`, where `prompt` is the turn's input if it is a string and its JSON text (V-57) otherwise. A scenario with none of these has no `groundTruth`.
-**Tests:** B01, B02, B25
+**Rule:** A scenario's inline ground truth has `assertions: [{text}]` when it has assertions, and for predefined scenarios `expectedTrajectory: {toolNames}` when set (even if empty) and `turns: [{input: {prompt}, expectedResponse?: {text}}]`, where `prompt` is the turn's input if it is a string and its JSON text (V-57) otherwise. A scenario with none of these has no `groundTruth`. Unlike V-14, an empty `expectedTrajectory` is sent, because the service allows an empty `toolNames`.
+**Tests:** B01, B02, B27
 
 ### V-57: JSON text
 
@@ -215,8 +215,8 @@ A code evaluator is the caller's function `(EvaluatorInput, context) → Evaluat
 ### V-60: The batch result
 
 **Status:** accepted
-**Rule:** `BatchEvaluationResult` has `batchEvaluationId` and `batchEvaluationArn` from the start response; `batchEvaluationName`, `status`, `createdAt`, `updatedAt?`, `description?`, `errorDetails?`, `kmsKeyArn?`, `evaluationResults?` and `insightResults?` from the last poll response; `outputDataConfig?` = `{logGroupName, logStreamName}` from the poll's `outputConfig.cloudWatchConfig`; and `agentInvocationFailures`. `evaluationResults` and `insightResults` are kept as the service returns them; other response members aren't included. A missing `batchEvaluationId`, `batchEvaluationArn`, `batchEvaluationName`, `status` or `createdAt` is `InvalidResponse`.
-**Tests:** B15
+**Rule:** `BatchEvaluationResult` has `batchEvaluationId` and `batchEvaluationArn` from the start response; `batchEvaluationName`, `status`, `createdAt`, `updatedAt?`, `description?`, `errorDetails?`, `kmsKeyArn?`, `evaluationResults?` and `insightResults?` from the last poll response; `outputDataConfig?` = `{logGroupName, logStreamName}` from the poll's `outputConfig.cloudWatchConfig`, only when both are present; and `agentInvocationFailures`. `evaluationResults` and `insightResults` are kept exactly as the service returns them, unknown keys included; other response members aren't included. Field types are in types.md. A start response without `batchEvaluationId` or `batchEvaluationArn` is `InvalidResponse` before any poll; a final poll response without `batchEvaluationName` or `createdAt` is `InvalidResponse`.
+**Tests:** B15, B25
 
 ## 6. Text for the simulated actor (Python only)
 
@@ -234,7 +234,7 @@ TypeScript and Rust don't implement this section (V-68).
 **Rule:** The prompt is `simulator-prompt.j2`, shipped unchanged, or `SimulationConfig.systemPromptTemplate` if set. It is rendered by Jinja2 with autoescaping off and the trailing newline kept, with the variables in `scenarios.promptVariables`:
 - `actor_profile`: a map with `traits`, `context` and `goal`; printed directly it gives its JSON text (V-57);
 - `scenario_description`: the scenario's description;
-- `output_schema`: the JSON Schema of `SimulationConfig.input_type` (the actor's `message`, V-50), as JSON indented by 2 spaces, or `""` when there is none.
+- `output_schema`: the JSON Schema of `SimulationConfig.output_type` (the agent's output, V-49), as JSON indented by 2 spaces, or empty when it isn't set.
 
-Rendering uses a Jinja2 sandbox: no file access.
+The built-in template is rendered from the package's file; a custom template is rendered in Jinja2's `ImmutableSandboxedEnvironment`.
 **Tests:** S13, S14, S15, S16, S17

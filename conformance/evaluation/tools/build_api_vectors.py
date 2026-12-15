@@ -40,10 +40,11 @@ c(["V-24"], "explicit logGroupName, no agentId", {"evaluatorIds": ["Builtin.Help
 c(["V-24"], "neither agentId nor logGroupName -> InvalidArgument, no calls", {"evaluatorIds": ["x"], "sessionId": "s"}, SPANS3, {}, {"error": "InvalidArgument", "calls": []})
 c(["V-25"], "no spans collected -> [] and no API calls at all", {"evaluatorIds": ["Builtin.Helpfulness"], "sessionId": "s", "agentId": "my-agent"}, [], {"Builtin.Helpfulness": "SESSION"},
   {"collector": COLL(LG, "s"), "calls": [], "result": []})
-many = [sp(t, f"x{i:02d}") for i, t in enumerate(T)] + [sp(T[0], "dup")]
+ORDER = [T[i] for i in (7, 2, 11, 0, 5, 9, 1, 10, 3, 8, 6, 4)]  # first-appearance order, deliberately not sorted
+many = [sp(t, f"x{i:02d}") for i, t in enumerate(ORDER)] + [sp(ORDER[0], "dup")]
 c(["V-10"], "TRACE: 12 unique traces (first-appearance order, duplicates dropped) -> batches of 10 + 2", {"evaluatorIds": ["Builtin.Correctness"], "sessionId": "s", "agentId": "my-agent"}, many, {"Builtin.Correctness": "TRACE"},
-  {"collector": COLL(LG, "s"), "calls": [GE("Builtin.Correctness"), EV("Builtin.Correctness", many, {"traceIds": T[:MAX]}), EV("Builtin.Correctness", many, {"traceIds": T[MAX:]})],
-   "result": [R("Builtin.Correctness", T[:MAX]), R("Builtin.Correctness", T[MAX:])]})
+  {"collector": COLL(LG, "s"), "calls": [GE("Builtin.Correctness"), EV("Builtin.Correctness", many, {"traceIds": ORDER[:MAX]}), EV("Builtin.Correctness", many, {"traceIds": ORDER[MAX:]})],
+   "result": [R("Builtin.Correctness", ORDER[:MAX]), R("Builtin.Correctness", ORDER[MAX:])]})
 c(["V-26"], "TRACE with traceId targets only that trace", {"evaluatorIds": ["Builtin.Correctness"], "sessionId": "s", "agentId": "my-agent", "traceId": T[1]}, SPANS3, {"Builtin.Correctness": "TRACE"},
   {"collector": COLL(LG, "s"), "calls": [GE("Builtin.Correctness"), EV("Builtin.Correctness", SPANS3, {"traceIds": [T[1]]})], "result": [R("Builtin.Correctness", [T[1]])]})
 tools = [sp(T[0], f"t{i:02d}", **GA) for i in range(8)] + [sp(T[1], "oi1", **{"openinference.span.kind": "TOOL"}), sp(T[1], "tl1", **{"traceloop.span.kind": "tool"}),
@@ -60,10 +61,11 @@ c(["V-27"], "TOOL_CALL with no tool spans -> evaluator skipped", {"evaluatorIds"
 c(["V-12"], "same evaluator twice -> one level lookup (cache), two evaluations", {"evaluatorIds": ["Builtin.Helpfulness", "Builtin.Helpfulness"], "sessionId": "s", "agentId": "my-agent"}, SPANS3, {"Builtin.Helpfulness": "SESSION"},
   {"collector": COLL(LG, "s"), "calls": [GE("Builtin.Helpfulness"), EV("Builtin.Helpfulness", SPANS3), EV("Builtin.Helpfulness", SPANS3)], "result": [R("Builtin.Helpfulness", "SESSION")] * 2})
 REF_S = {"context": {"spanContext": {"sessionId": "s"}}, "assertions": [{"text": "uses the weather tool"}], "expectedTrajectory": {"toolNames": ["get_weather"]}}
-ref_last = {"context": {"spanContext": {"sessionId": "s", "traceId": T[2]}}, "expectedResponse": {"text": "Sunny"}}
-c(["V-09", "V-14"], "reference inputs: assertions + trajectory (session) and string response -> last trace",
-  {"evaluatorIds": ["Builtin.Helpfulness"], "sessionId": "s", "agentId": "my-agent", "referenceInputs": {"assertions": ["uses the weather tool"], "expectedTrajectory": ["get_weather"], "expectedResponse": "Sunny"}}, SPANS3, {"Builtin.Helpfulness": "SESSION"},
-  {"collector": COLL(LG, "s"), "calls": [GE("Builtin.Helpfulness"), EV("Builtin.Helpfulness", SPANS3, refs=[REF_S, ref_last])], "result": [R("Builtin.Helpfulness", "SESSION")]})
+LASTS = [sp(T[1], "l1"), sp(T[2], "l2"), sp(T[0], "l3"), sp(T[2], "l4")]  # first appearance: T1, T2, T0 -> last is T0
+ref_last = {"context": {"spanContext": {"sessionId": "s", "traceId": T[0]}}, "expectedResponse": {"text": "Sunny"}}
+c(["V-09", "V-14"], "reference inputs: assertions + trajectory (session) and string response -> last trace in first-appearance order (not the largest id, not the last span's)",
+  {"evaluatorIds": ["Builtin.Helpfulness"], "sessionId": "s", "agentId": "my-agent", "referenceInputs": {"assertions": ["uses the weather tool"], "expectedTrajectory": ["get_weather"], "expectedResponse": "Sunny"}}, LASTS, {"Builtin.Helpfulness": "SESSION"},
+  {"collector": COLL(LG, "s"), "calls": [GE("Builtin.Helpfulness"), EV("Builtin.Helpfulness", LASTS, refs=[REF_S, ref_last])], "result": [R("Builtin.Helpfulness", "SESSION")]})
 c(["V-14"], "string expectedResponse + traceId -> targets traceId", {"evaluatorIds": ["Builtin.Helpfulness"], "sessionId": "s", "agentId": "my-agent", "traceId": T[0], "referenceInputs": {"expectedResponse": "Sunny"}}, SPANS3, {"Builtin.Helpfulness": "SESSION"},
   {"collector": COLL(LG, "s"), "calls": [GE("Builtin.Helpfulness"), EV("Builtin.Helpfulness", SPANS3, refs=[{"context": {"spanContext": {"sessionId": "s", "traceId": T[0]}}, "expectedResponse": {"text": "Sunny"}}])], "result": [R("Builtin.Helpfulness", "SESSION")]})
 c(["V-14"], "dict expectedResponse -> one entry per trace in dict order", {"evaluatorIds": ["Builtin.Helpfulness"], "sessionId": "s", "agentId": "my-agent", "referenceInputs": {"expectedResponse": {T[1]: "B", T[0]: "A"}}}, SPANS3, {"Builtin.Helpfulness": "SESSION"},
@@ -92,6 +94,29 @@ C.append({"decisions": ["V-23"], "why": "RecommendationClient pass-through", "me
 C.append({"decisions": ["V-29"], "why": "each client exposes only its own operations (Evaluate is not a DatasetClient operation)", "langs": ["python"], "method": "passthrough", "client": "DatasetClient", "op": "Evaluate", "args": {"evaluatorId": "x"},
           "responses": {}, "expect": {"calls": [], "error": "InvalidArgument"}})
 
+H, CO = "Builtin.Helpfulness", "Builtin.Correctness"
+c(["V-15"], "run stops at the first failed Evaluate: no request for later evaluators", {"evaluatorIds": [H, CO], "sessionId": "s", "agentId": "my-agent"}, SPANS3, {H: "SESSION", CO: "SESSION"},
+  {"error": "ServiceError:ThrottlingException", "calls": [GE(H), EV(H, SPANS3)]}, evaluateErrors={"0": "ThrottlingException"})
+c(["V-13", "V-15"], "levels are looked up evaluator by evaluator: earlier evaluators are evaluated before an unknown level stops run",
+  {"evaluatorIds": [H, "Weird"], "sessionId": "s", "agentId": "my-agent"}, SPANS3, {H: "SESSION", "Weird": "AGENT"},
+  {"error": "InvalidLevel", "calls": [GE(H), EV(H, SPANS3), GE("Weird")]})
+c(["V-14"], "empty assertions and expectedTrajectory count as unset: no evaluationReferenceInputs", {"evaluatorIds": [H], "sessionId": "s", "agentId": "my-agent",
+   "referenceInputs": {"assertions": [], "expectedTrajectory": []}}, SPANS3, {H: "SESSION"},
+  {"collector": COLL(LG, "s"), "calls": [GE(H), EV(H, SPANS3)], "result": [R(H, "SESSION")]})
+c(["V-26"], "TRACE with a traceId that no span has still sends exactly one request for that trace", {"evaluatorIds": [CO], "sessionId": "s", "agentId": "my-agent", "traceId": T[9]}, SPANS3, {CO: "TRACE"},
+  {"collector": COLL(LG, "s"), "calls": [GE(CO), EV(CO, SPANS3, {"traceIds": [T[9]]})], "result": [R(CO, [T[9]])]})
+BIGSPANS = [{"traceId": T[0], "spanId": "b1", "attributes": {}, "startTimeUnixNano": 1765000000123456789, "endTimeUnixNano": 1765000002623456789}]
+c(["V-02"], "19-digit timestamps in collected spans reach Evaluate exactly", {"evaluatorIds": [H], "sessionId": "s", "agentId": "my-agent"}, BIGSPANS, {H: "SESSION"},
+  {"collector": COLL(LG, "s"), "calls": [GE(H), EV(H, BIGSPANS)], "result": [R(H, "SESSION")]})
+c(["V-24"], "logGroupName wins when agentId is also given", {"evaluatorIds": [H], "sessionId": "s", "agentId": "my-agent", "logGroupName": "/custom/lg"}, SPANS3, {H: "SESSION"},
+  {"collector": COLL("/custom/lg", "s"), "calls": [GE(H), EV(H, SPANS3)], "result": [R(H, "SESSION")]})
+for client, planes in DATA["passthrough"].items():  # V-23: every allow-listed operation, parameters and response unchanged
+    for op in [o for ops in planes.values() for o in ops]:
+        C.append({"decisions": ["V-23"], "why": f"{client}.{op} passes parameters and the response through unchanged", "method": "passthrough", "client": client, "op": op,
+                  "args": {"someParam": "v", "nested": {"n": 1}}, "pyArgs": {"someParam": "v", "nested": {"n": 1}},
+                  "responses": {op: [{"echo": op, "items": [1, 2]}]},
+                  "expect": {"calls": [{"op": op, "params": {"someParam": "v", "nested": {"n": 1}}}], "result": {"echo": op, "items": [1, 2]}}})
+
 # ---------------- polling (*_and_wait) ----------------
 W = []
 def w(d, why, method, args, responses, expect, waitConfig=None, langs=None, client="EvaluationClient"):
@@ -105,7 +130,7 @@ w(["V-16"], "create_evaluator_and_wait: CREATING x2 then ACTIVE", "createEvaluat
   {"calls": [{"op": "CreateEvaluator", "params": E_ARGS}] + get(3), "sleeps": [10, 10], "result": {"status": "ACTIVE", "level": "TRACE"}})
 w(["V-16"], "CREATE_FAILED -> Failed with status (GetEvaluator has no reason field)", "createEvaluatorAndWait", E_ARGS,
   {"CreateEvaluator": [{"evaluatorId": "ev-1"}], "GetEvaluator": [{"status": "CREATING"}, {"status": "CREATE_FAILED"}]},
-  {"calls": [{"op": "CreateEvaluator", "params": E_ARGS}] + get(2), "sleeps": [10], "error": "Failed", "status": "CREATE_FAILED"})
+  {"calls": [{"op": "CreateEvaluator", "params": E_ARGS}] + get(2), "sleeps": [10], "error": "Failed", "status": "CREATE_FAILED", "reason": "$absent"})
 w(["V-16"], "never ACTIVE -> Timeout after polls at t=0,10,20,30", "createEvaluatorAndWait", E_ARGS,
   {"CreateEvaluator": [{"evaluatorId": "ev-1"}], "GetEvaluator": [{"status": "CREATING"}] * 10},
   {"calls": [{"op": "CreateEvaluator", "params": E_ARGS}] + get(4), "sleeps": [10, 10, 10], "error": "Timeout", "message": timeout_msg("createEvaluatorAndWait", 30)})
@@ -116,7 +141,7 @@ w(["V-16"], "batch: COMPLETED_WITH_ERRORS is a success state", "startBatchEvalua
   {"calls": [{"op": "StartBatchEvaluation", "params": B_ARGS}] + bget(2), "sleeps": [10], "result": {"status": "COMPLETED_WITH_ERRORS", "evaluationResults": [{"value": 1}]}})
 w(["V-16"], "batch: FAILED -> Failed (reason read from errorDetails)", "startBatchEvaluationAndWait", B_ARGS,
   {"StartBatchEvaluation": [{"batchEvaluationId": "be-1"}], "GetBatchEvaluation": [{"status": "FAILED", "errorDetails": ["quota"]}]},
-  {"calls": [{"op": "StartBatchEvaluation", "params": B_ARGS}] + bget(1), "sleeps": [], "error": "Failed", "status": "FAILED"})
+  {"calls": [{"op": "StartBatchEvaluation", "params": B_ARGS}] + bget(1), "sleeps": [], "error": "Failed", "status": "FAILED", "reason": ["quota"]})
 w(["V-16"], "batch timeout message is deterministic for multi-status targets", "startBatchEvaluationAndWait", B_ARGS,
   {"StartBatchEvaluation": [{"batchEvaluationId": "be-1"}], "GetBatchEvaluation": [{"status": "IN_PROGRESS"}] * 10},
   {"calls": [{"op": "StartBatchEvaluation", "params": B_ARGS}] + bget(4), "sleeps": [10, 10, 10], "error": "Timeout", "message": timeout_msg("startBatchEvaluationAndWait", 30)})
@@ -133,7 +158,7 @@ oget = lambda n: [{"op": "GetOnlineEvaluationConfig", "params": {"onlineEvaluati
 O_ARGS = {"onlineEvaluationConfigName": "prod", "samplingConfig": {"samplingPercentage": 10}}
 w(["V-16"], "online config: failure reason read from failureReason", "createOnlineEvaluationConfigAndWait", O_ARGS,
   {"CreateOnlineEvaluationConfig": [{"onlineEvaluationConfigId": "oc-1"}], "GetOnlineEvaluationConfig": [{"status": "CREATE_FAILED", "failureReason": "no log group"}]},
-  {"calls": [{"op": "CreateOnlineEvaluationConfig", "params": O_ARGS}] + oget(1), "sleeps": [], "error": "Failed", "status": "CREATE_FAILED"})
+  {"calls": [{"op": "CreateOnlineEvaluationConfig", "params": O_ARGS}] + oget(1), "sleeps": [], "error": "Failed", "status": "CREATE_FAILED", "reason": "no log group"})
 w(["V-22"], "WaitConfig maxWait < 1 -> InvalidConfig before any call", "createEvaluatorAndWait", E_ARGS, {}, {"calls": [], "error": "InvalidConfig"}, waitConfig={"maxWait": 0, "pollInterval": 10})
 w(["V-31"], "Python ergonomics: snake_case kwargs are converted to camelCase", "create_evaluator_and_wait", {"evaluator_name": "tone", "level": "TRACE"},
   {"CreateEvaluator": [{"evaluatorId": "ev-1"}], "GetEvaluator": [{"status": "ACTIVE"}]},
@@ -147,13 +172,13 @@ w(["V-16"], "DatasetClient create_dataset_and_wait: CREATING then ACTIVE", "crea
   {"calls": [{"op": "CreateDataset", "params": D_ARGS}] + dget(2), "sleeps": [10], "result": {"status": "ACTIVE"}}, client="DatasetClient")
 w(["V-16"], "DatasetClient add_examples_and_wait: UPDATE_FAILED -> Failed", "addExamplesAndWait", {"datasetId": "ds-1", "examples": []},
   {"AddDatasetExamples": [{"datasetId": "ds-1"}], "GetDataset": [{"status": "UPDATE_FAILED", "failureReason": "bad row"}]},
-  {"calls": [{"op": "AddDatasetExamples", "params": {"datasetId": "ds-1", "examples": []}}] + dget(1), "sleeps": [], "error": "Failed", "status": "UPDATE_FAILED"}, client="DatasetClient")
+  {"calls": [{"op": "AddDatasetExamples", "params": {"datasetId": "ds-1", "examples": []}}] + dget(1), "sleeps": [], "error": "Failed", "status": "UPDATE_FAILED", "reason": "bad row"}, client="DatasetClient")
 w(["V-44"], "create_dataset_version_and_wait returns GetDataset for the new version", "createDatasetVersionAndWait", {"datasetId": "ds-1"},
   {"CreateDatasetVersion": [{"datasetId": "ds-1", "datasetVersion": "2"}], "GetDataset": [{"status": "UPDATING"}, {"status": "ACTIVE"}, {"status": "ACTIVE", "datasetVersion": "2"}]},
   {"calls": [{"op": "CreateDatasetVersion", "params": {"datasetId": "ds-1"}}] + dget(2) + dget(1, datasetVersion="2"), "sleeps": [10], "result": {"status": "ACTIVE", "datasetVersion": "2"}}, client="DatasetClient")
 w(["V-18", "V-44"], "delete_dataset_and_wait: waits for ResourceNotFoundException; DELETE_FAILED -> Failed", "deleteDatasetAndWait", {"datasetId": "ds-1"},
   {"DeleteDataset": [{"datasetId": "ds-1"}], "GetDataset": [{"status": "DELETING"}, {"status": "DELETE_FAILED", "failureReason": "in use"}]},
-  {"calls": [{"op": "DeleteDataset", "params": {"datasetId": "ds-1"}}] + dget(2), "sleeps": [10], "error": "Failed", "status": "DELETE_FAILED"}, client="DatasetClient")
+  {"calls": [{"op": "DeleteDataset", "params": {"datasetId": "ds-1"}}] + dget(2), "sleeps": [10], "error": "Failed", "status": "DELETE_FAILED", "reason": "in use"}, client="DatasetClient")
 w(["V-44"], "delete_dataset_and_wait with datasetVersion: the dataset stays; wait for ACTIVE and return it", "deleteDatasetAndWait", {"datasetId": "ds-1", "datasetVersion": "2"},
   {"DeleteDataset": [{"datasetId": "ds-1"}], "GetDataset": [{"status": "UPDATING"}, {"status": "ACTIVE"}]},
   {"calls": [{"op": "DeleteDataset", "params": {"datasetId": "ds-1", "datasetVersion": "2"}}] + dget(2), "sleeps": [10], "result": {"status": "ACTIVE"}}, client="DatasetClient")
@@ -166,13 +191,13 @@ rget = lambda n: [{"op": "GetRecommendation", "params": {"recommendationId": "r-
 w(["V-16"], "start_recommendation_and_wait: IN_PROGRESS then COMPLETED", "startRecommendationAndWait", R_ARGS,
   {"StartRecommendation": [{"recommendationId": "r-1"}], "GetRecommendation": [{"status": "IN_PROGRESS"}, {"status": "COMPLETED", "recommendationResult": {"text": "Be concise"}}]},
   {"calls": [{"op": "StartRecommendation", "params": R_ARGS}] + rget(2), "sleeps": [10], "result": {"status": "COMPLETED", "recommendationResult": {"text": "Be concise"}}}, client="RecommendationClient")
-w(["V-16"], "start_recommendation_and_wait: FAILED -> Failed; timeout lists the one success status", "startRecommendationAndWait", R_ARGS,
+w(["V-16"], "start_recommendation_and_wait: FAILED -> Failed with recommendationResult as the reason", "startRecommendationAndWait", R_ARGS,
   {"StartRecommendation": [{"recommendationId": "r-1"}], "GetRecommendation": [{"status": "FAILED", "recommendationResult": {"error": "no traces"}}]},
-  {"calls": [{"op": "StartRecommendation", "params": R_ARGS}] + rget(1), "sleeps": [], "error": "Failed", "status": "FAILED"}, client="RecommendationClient")
+  {"calls": [{"op": "StartRecommendation", "params": R_ARGS}] + rget(1), "sleeps": [], "error": "Failed", "status": "FAILED", "reason": {"error": "no traces"}}, client="RecommendationClient")
 
 w(["V-16"], "online config: ERROR is a failure status", "createOnlineEvaluationConfigAndWait", O_ARGS,
   {"CreateOnlineEvaluationConfig": [{"onlineEvaluationConfigId": "oc-1"}], "GetOnlineEvaluationConfig": [{"status": "CREATING"}, {"status": "ERROR", "failureReason": "role revoked"}]},
-  {"calls": [{"op": "CreateOnlineEvaluationConfig", "params": O_ARGS}] + oget(2), "sleeps": [10], "error": "Failed", "status": "ERROR"})
+  {"calls": [{"op": "CreateOnlineEvaluationConfig", "params": O_ARGS}] + oget(2), "sleeps": [10], "error": "Failed", "status": "ERROR", "reason": "role revoked"})
 w(["V-16"], "batch: DELETING while waiting for completion -> Failed", "startBatchEvaluationAndWait", B_ARGS,
   {"StartBatchEvaluation": [{"batchEvaluationId": "be-1"}], "GetBatchEvaluation": [{"status": "IN_PROGRESS"}, {"status": "DELETING"}]},
   {"calls": [{"op": "StartBatchEvaluation", "params": B_ARGS}] + bget(2), "sleeps": [10], "error": "Failed", "status": "DELETING"})
@@ -183,6 +208,9 @@ w(["V-16"], "recommendation: DELETING while waiting for completion -> Failed", "
 # ---------------- code-based evaluator Lambda contract ----------------
 E = []
 def e(d, why, event, returns, expect, langs=None, **kw):
+    kw.pop("strictNulls", None)
+    if "response" in expect and "V-20" not in d:
+        d = d + ["V-20"]  # every response is compared strictly: unset fields must be absent, not null
     E.append({"decisions": d, "why": why, **({"langs": langs} if langs else {}), "event": event, "returns": returns, **kw, "expect": expect})
 SS = [{"traceId": T[0], "spanId": "s1"}]
 def camel(k): return k.split("_")[0] + "".join(w.title() for w in k.split("_")[1:])
@@ -216,7 +244,10 @@ e(["V-20"], "response omits unset fields: no null errorCode/errorMessage on succ
 
 # ---------------- on-demand dataset runner ----------------
 RR = []
-def r(d, why, dataset, levels, spans_by_scenario, expect, **kw): RR.append({"decisions": d, "why": why, "dataset": dataset, "evaluatorIds": kw.pop("evaluatorIds"), "levels": levels, "spansByScenario": spans_by_scenario, **kw, "expect": expect})
+def r(d, why, dataset, levels, spans_by_scenario, expect, **kw):
+    kw.setdefault("evaluationDelaySeconds", 0)
+    kw.setdefault("maxConcurrentScenarios", 5)
+    RR.append({"decisions": d, "why": why, "dataset": dataset, "evaluatorIds": kw.pop("evaluatorIds"), "levels": levels, "spansByScenario": spans_by_scenario, **kw, "expect": expect})
 s1 = [sp(T[0], "a1"), sp(T[0], "a2", **GA), sp(T[1], "a3")]
 s2 = [sp(T[5], "b1")]
 DS = [{"scenarioId": "weather", "turns": [{"input": "hi", "expectedResponse": "hello"}, {"input": "weather?", "expectedResponse": "sunny"}], "assertions": ["polite"], "expectedTrajectory": ["get_weather"]},
@@ -225,7 +256,7 @@ REFS1 = [{"context": {"spanContext": {"sessionId": "{session:weather}"}}, "expec
          {"context": {"spanContext": {"sessionId": "{session:weather}", "traceId": T[0]}}, "expectedResponse": {"text": "hello"}},
          {"context": {"spanContext": {"sessionId": "{session:weather}", "traceId": T[1]}}, "expectedResponse": {"text": "sunny"}}]
 r(["V-09", "V-14"], "two scenarios, SESSION + TRACE; turn i expectedResponse -> trace i", DS, {"Builtin.Helpfulness": "SESSION", "Builtin.Correctness": "TRACE"}, {"weather": s1, "greet": s2},
-  {"invocations": {"weather": ["hi", "weather?"], "greet": ["hey"]},
+  {"invocations": {"weather": ["hi", "weather?"], "greet": ["hey"]}, "sleeps": [],
    "evaluateCalls": [EV("Builtin.Helpfulness", s1, refs=REFS1), EV("Builtin.Correctness", s1, {"traceIds": [T[0], T[1]]}, REFS1), EV("Builtin.Helpfulness", s2), EV("Builtin.Correctness", s2, {"traceIds": [T[5]]})],
    "result": [{"scenario_id": "weather", "session_id": "{session:weather}", "status": "COMPLETED", "error": None, "evaluator_results": [
                  {"evaluator_id": "Builtin.Helpfulness", "results": [R("Builtin.Helpfulness", "SESSION")]}, {"evaluator_id": "Builtin.Correctness", "results": [R("Builtin.Correctness", [T[0], T[1]])]}]},
@@ -244,7 +275,7 @@ r(["V-15"], "Evaluate error is recorded as an SDKError result, not raised", [{"s
        {"evaluator_id": "Builtin.Helpfulness", "results": [{"errorCode": K["runnerSdkErrorCode"], "errorMessage": "$any"}]}, {"evaluator_id": "Builtin.Correctness", "results": [R("Builtin.Correctness", "SESSION")]}]}]},
   evaluatorIds=["Builtin.Helpfulness", "Builtin.Correctness"], evaluateErrors={"Builtin.Helpfulness": "ThrottlingException"})
 r(["V-11"], "level lookup failure -> scenario FAILED", [{"scenarioId": "greet", "turns": [{"input": "hey"}]}], {"custom-1": {"error": "ResourceNotFoundException"}}, {"greet": s2},
-  {"invocations": {"greet": ["hey"]}, "evaluateCalls": [],
+  {"invocations": {"greet": ["hey"]}, "evaluateCalls": [], "calls": [GE("custom-1")],
    "result": [{"scenario_id": "greet", "session_id": "{session:greet}", "status": "FAILED", "error": "$any", "evaluator_results": []}]},
   evaluatorIds=["custom-1"])
 r(["V-27"], "TOOL_CALL evaluator with no tool spans is absent from results", [{"scenarioId": "greet", "turns": [{"input": "hey"}]}], {"Builtin.ToolSelection": "TOOL_CALL"}, {"greet": s2},
@@ -276,6 +307,23 @@ r(["V-68"], "an SDK without simulation rejects a dataset with a simulated scenar
   [{"scenarioId": "plain", "turns": [{"input": "hey"}]}, {"type": "simulated", "scenarioId": "sim", "scenarioDescription": "", "maxTurns": 1, "input": "q",
    "actorProfile": {"traits": {}, "context": "c", "goal": "g"}}], {"Builtin.Helpfulness": "SESSION"}, {},
   {"invocations": {}, "evaluateCalls": [], "error": "Unsupported"}, evaluatorIds=["Builtin.Helpfulness"], langs=["ts", "rust"])
+
+r(["V-13"], "an unknown level marks the scenario FAILED", [{"scenarioId": "greet", "turns": [{"input": "hey"}]}], {"Weird": "AGENT"}, {"greet": s2},
+  {"evaluateCalls": [], "result": [{"scenario_id": "greet", "session_id": "{session:greet}", "status": "FAILED", "error": "$any", "evaluator_results": []}]},
+  evaluatorIds=["Weird"])
+three = [sp(T[3], "c1"), sp(T[4], "c2")]
+r(["V-14"], "turn i's expectedResponse -> trace i; a turn without one adds nothing; turns beyond the traces add nothing",
+  [{"scenarioId": "multi", "turns": [{"input": "a", "expectedResponse": "A"}, {"input": "b"}, {"input": "c", "expectedResponse": "C"}]}], {H: "SESSION"}, {"multi": three},
+  {"evaluateCalls": [EV(H, three, refs=[{"context": {"spanContext": {"sessionId": "{session:multi}", "traceId": T[3]}}, "expectedResponse": {"text": "A"}}])]},
+  evaluatorIds=[H])
+r(["V-12"], "with one scenario at a time, each evaluator is looked up once for the whole run", [{"scenarioId": "a", "turns": [{"input": "x"}]}, {"scenarioId": "b", "turns": [{"input": "y"}]}],
+  {H: "SESSION"}, {"a": [sp(T[6], "a1")], "b": [sp(T[7], "b1")]},
+  {"calls": [GE(H), EV(H, [sp(T[6], "a1")]), EV(H, [sp(T[7], "b1")])]}, evaluatorIds=[H], maxConcurrentScenarios=1)
+r(["V-69"], "maxConcurrentScenarios below 1 -> InvalidConfig before any call", [{"scenarioId": "a", "turns": [{"input": "x"}]}], {H: "SESSION"}, {"a": s2},
+  {"invocations": {}, "calls": [], "error": "InvalidConfig"}, evaluatorIds=[H], maxConcurrentScenarios=0)
+r(["V-70"], "an evaluator listed twice gives one evaluatorResults entry holding both sets of results", [{"scenarioId": "greet", "turns": [{"input": "hey"}]}], {H: "SESSION"}, {"greet": s2},
+  {"result": [{"scenario_id": "greet", "session_id": "{session:greet}", "status": "COMPLETED", "error": None, "evaluator_results": [{"evaluator_id": H, "results": [R(H, "SESSION"), R(H, "SESSION")]}]}]},
+  evaluatorIds=[H, H])
 
 def neutral_scenario_result(x):  # camelCase fields; error omitted when unset
     out = {"scenarioId": x["scenario_id"], "sessionId": x["session_id"], "status": x["status"], "error": x["error"],

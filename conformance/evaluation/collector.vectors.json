@@ -1201,6 +1201,122 @@
   {
    "id": "K09",
    "decisions": [
+    "V-02",
+    "V-36"
+   ],
+   "why": "19-digit endTimeUnixNano values stay exact and sort exactly (they are equal as 64-bit floats)",
+   "args": {
+    "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+    "sessionId": "sess-1",
+    "startTime": "2026-01-01T00:00:00Z",
+    "endTime": "2026-01-01T00:10:00Z",
+    "maxWaitSeconds": 300,
+    "pollIntervalSeconds": 30
+   },
+   "responses": {
+    "StartQuery": [
+     {
+      "queryId": "q1"
+     },
+     {
+      "queryId": "q2"
+     }
+    ],
+    "GetQueryResults": [
+     {
+      "status": "Complete",
+      "results": [
+       [
+        {
+         "field": "@timestamp",
+         "value": "2026-01-01 00:00:01.000"
+        },
+        {
+         "field": "@message",
+         "value": "{\"scope\": {\"name\": \"strands\"}, \"traceId\": \"t1\", \"spanId\": \"late\", \"endTimeUnixNano\": 1765000000123456789}"
+        }
+       ],
+       [
+        {
+         "field": "@timestamp",
+         "value": "2026-01-01 00:00:01.000"
+        },
+        {
+         "field": "@message",
+         "value": "{\"scope\": {\"name\": \"strands\"}, \"traceId\": \"t1\", \"spanId\": \"early\", \"endTimeUnixNano\": 1765000000123456788}"
+        }
+       ]
+      ],
+      "statistics": {
+       "recordsMatched": 2
+      }
+     },
+     {
+      "status": "Complete",
+      "results": [],
+      "statistics": {
+       "recordsMatched": 0
+      }
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "aws/spans",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q2"
+      }
+     }
+    ],
+    "sleeps": [],
+    "result": [
+     {
+      "scope": {
+       "name": "strands"
+      },
+      "traceId": "t1",
+      "spanId": "early",
+      "endTimeUnixNano": 1765000000123456788
+     },
+     {
+      "scope": {
+       "name": "strands"
+      },
+      "traceId": "t1",
+      "spanId": "late",
+      "endTimeUnixNano": 1765000000123456789
+     }
+    ]
+   }
+  },
+  {
+   "id": "K10",
+   "decisions": [
     "V-37"
    ],
    "why": "Cancelled and Timeout are final like Failed: no further GetQueryResults calls for that query",

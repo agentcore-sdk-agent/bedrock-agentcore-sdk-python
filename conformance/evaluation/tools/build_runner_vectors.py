@@ -66,6 +66,10 @@ k(["V-38"], "never any spans: stop when the next wait would pass maxWait, and re
 k(["V-39"], "quotes and backslashes in the session id are escaped in the query",
   {**A, "sessionId": 'a"b\\c'}, {**two, "GetQueryResults": [done(S1), done()]},
   {"calls": [SQ(COL["spansLogGroup"], 'a\\"b\\\\c'), GQ("q1"), SQ(LG, 'a\\"b\\\\c'), GQ("q2")], "sleeps": [], "result": [S1]})
+BIG1, BIG2 = span("late", 1765000000123456789), span("early", 1765000000123456788)
+k(["V-02", "V-36"], "19-digit endTimeUnixNano values stay exact and sort exactly (they are equal as 64-bit floats)",
+  A, {**two, "GetQueryResults": [done(BIG1, BIG2), done()]},
+  {"calls": [SQ(COL["spansLogGroup"]), GQ("q1"), SQ(LG), GQ("q2")], "sleeps": [], "result": [BIG2, BIG1]})
 k(["V-37"], "Cancelled and Timeout are final like Failed: no further GetQueryResults calls for that query",
   {**A, "maxWaitSeconds": 20}, {**two, "GetQueryResults": [{"status": "Cancelled"}, {"status": "Timeout"}, done(S1)]},
   {"calls": [SQ(COL["spansLogGroup"]), GQ("q1"), SQ(LG), GQ("q2")], "sleeps": [], "result": []})
@@ -241,9 +245,9 @@ b(["V-53", "V-54", "V-55", "V-56"], "two scenarios: one StartBatchEvaluation wit
    "sleeps": [30], "result": RES},
   config=CFG, dataset={"scenarios": two_sc}, responses={"StartBatchEvaluation": [STARTED], "GetBatchEvaluation": [{**DONE, "status": "IN_PROGRESS"}, DONE]})
 b(["V-56", "V-57"], "a structured turn input becomes a compact JSON prompt, non-ASCII characters unescaped",
-  {"calls": [START_CALL([{"sessionId": SID("paris"), "testScenarioId": "paris", "groundTruth": {"inline": {"turns": [{"input": {"prompt": compact({"city": "Paris", "unit": "°C"})}}]}}}],
+  {"calls": [START_CALL([{"sessionId": SID("paris"), "testScenarioId": "paris", "groundTruth": {"inline": {"turns": [{"input": {"prompt": compact({"unit": "°C", "city": "Paris"})}}]}}}],
                         CW_SRC([SID("paris")], iso(0), iso(1))), GB]},
-  config=CFG, dataset={"scenarios": [P("paris", [{"input": {"city": "Paris", "unit": "°C"}}])]}, responses={"StartBatchEvaluation": [STARTED], "GetBatchEvaluation": [DONE]})
+  config=CFG, dataset={"scenarios": [P("paris", [{"input": {"unit": "°C", "city": "Paris"}}])]}, responses={"StartBatchEvaluation": [STARTED], "GetBatchEvaluation": [DONE]})
 b(["V-53"], "the CloudWatch ingestion delay is waited once, before StartBatchEvaluation", {"sleeps": [45]},
   config={**CFG, "dataSource": {**CW, "ingestionDelaySeconds": 45}}, dataset={"scenarios": [P("plain", [{"input": "hey"}])]},
   responses={"StartBatchEvaluation": [STARTED], "GetBatchEvaluation": [DONE]})
@@ -255,18 +259,19 @@ b(["V-53", "V-58"], "failed scenarios are reported, not submitted; only the othe
 b(["V-53"], "every scenario failed -> AllScenariosFailed, no service call", {"calls": [], "error": "AllScenariosFailed"},
   config=CFG, dataset={"scenarios": [P("bad", [{"input": "FAIL"}])]}, responses={})
 b(["V-54"], "optional fields sent only when set",
-  {"calls": [START_CALL([{"sessionId": SID("s"), "testScenarioId": "s", "groundTruth": {"inline": {"turns": [{"input": {"prompt": "q"}}]}}}], {"onlineEvaluationConfigSource": {"onlineEvaluationConfigArn": "arn:oec"}},
+  {"sleeps": [], "calls": [START_CALL([{"sessionId": SID("s"), "testScenarioId": "s", "groundTruth": {"inline": {"turns": [{"input": {"prompt": "q"}}]}}}], {"onlineEvaluationConfigSource": {"onlineEvaluationConfigArn": "arn:oec"}},
                         description="nightly run", kmsKeyArn="arn:kms", tags={"team": "qa"}), GB]},
   config={**CFG, "description": "nightly run", "kmsKeyArn": "arn:kms", "tags": {"team": "qa"},
           "dataSource": {"type": "onlineEvaluation", "onlineEvaluationConfigArn": "arn:oec", "useInvocationTimeRange": False}},
   dataset={"scenarios": [P("s", [{"input": "q"}])]}, responses={"StartBatchEvaluation": [STARTED], "GetBatchEvaluation": [DONE]})
-b(["V-55"], "online evaluation source with the invocation time range",
-  {"calls": [START_CALL([{"sessionId": SID("plain"), "testScenarioId": "plain", "groundTruth": {"inline": GT_P}}],
-                        {"onlineEvaluationConfigSource": {"onlineEvaluationConfigArn": "arn:oec", "sessionFilterConfig": {"startTime": iso(0), "endTime": iso(1)}}}), GB]},
+b(["V-53", "V-55"], "online evaluation source with the invocation time range (timeRange); no ingestion sleep for online sources",
+  {"sleeps": [], "calls": [START_CALL([{"sessionId": SID("plain"), "testScenarioId": "plain", "groundTruth": {"inline": GT_P}}],
+                        {"onlineEvaluationConfigSource": {"onlineEvaluationConfigArn": "arn:oec", "timeRange": {"startTime": iso(0), "endTime": iso(1)}}}), GB]},
   config={**CFG, "dataSource": {"type": "onlineEvaluation", "onlineEvaluationConfigArn": "arn:oec"}}, dataset={"scenarios": [P("plain", [{"input": "hey"}])]},
   responses={"StartBatchEvaluation": [STARTED], "GetBatchEvaluation": [DONE]})
 b(["V-58"], "sessions and failures are listed in dataset order, whatever order the scenarios finish in",
-  {"calls": [START_CALL([{"sessionId": SID(x), "testScenarioId": x, "groundTruth": {"inline": {"turns": [{"input": {"prompt": "go"}}]}}} for x in ("slow", "medium", "fast")], "$any"), GB],
+  {"calls": [START_CALL([{"sessionId": SID(x), "testScenarioId": x, "groundTruth": {"inline": {"turns": [{"input": {"prompt": "go"}}]}}} for x in ("slow", "medium", "fast")],
+                        {"cloudWatchLogs": {"serviceNames": ["weather-agent"], "logGroupNames": [LG], "filterConfig": {"timeRange": "$any", "sessionIds": [SID(x) for x in ("slow", "medium", "fast")]}}}), GB],
    "result": {**RES, "agentInvocationFailures": [{"scenarioId": x, "errorMessage": "agent failed on FAIL"} for x in ("slow-bad", "fast-bad")]}},
   config={**CFG, "maxConcurrentScenarios": 5}, invokeDelays={"slow": 0.6, "slow-bad": 0.45, "medium": 0.3},
   dataset={"scenarios": [P("slow", [{"input": "go"}]), P("slow-bad", [{"input": "FAIL"}]), P("medium", [{"input": "go"}]), P("fast", [{"input": "go"}]), P("fast-bad", [{"input": "FAIL"}])]},
@@ -281,9 +286,9 @@ b(["V-59"], "an unknown status -> UnknownStatus", {"error": "UnknownStatus"},
 b(["V-59"], "timeout is checked before each poll: polls at t=0,30,60,90,120, then Timeout",
   {"calls": ["$any"] + [GB] * 5, "sleeps": [30] * 5, "error": "Timeout", "message": BR["timeoutMessage"].format(timeout=120, batchEvaluationId="be-1")},
   config=CFG, dataset=one, responses={"StartBatchEvaluation": [STARTED], "GetBatchEvaluation": [{**DONE, "status": "IN_PROGRESS"}]})
-b(["V-59"], "a GetBatchEvaluation error -> ServiceError", {"error": "ServiceError:ThrottlingException"},
+b(["V-59"], "a GetBatchEvaluation error -> ServiceError", {"error": "ServiceError:ThrottlingException", "calls": ["$any", GB]},
   config=CFG, dataset=one, responses={"StartBatchEvaluation": [STARTED], "GetBatchEvaluation": [{"error": "ThrottlingException"}]})
-b(["V-59"], "a StartBatchEvaluation error -> ServiceError", {"error": "ServiceError:ValidationException"},
+b(["V-59"], "a StartBatchEvaluation error -> ServiceError, no polling", {"error": "ServiceError:ValidationException", "calls": ["$any"]},
   config=CFG, dataset=one, responses={"StartBatchEvaluation": [{"error": "ValidationException"}]})
 SUMMARY = {"numberOfSessionsCompleted": 2, "numberOfSessionsFailed": 0, "totalNumberOfSessions": 2,
            "evaluatorSummaries": [{"evaluatorId": "Builtin.Helpfulness", "statistics": {"averageScore": 0.75}, "totalEvaluated": 2, "totalFailed": 0}]}
@@ -314,6 +319,10 @@ b(["V-62"], "no outputDataConfig -> InvalidArgument", {"calls": [], "error": "In
 b(["V-62"], "log stream not there yet -> NotFound", {"calls": [GL(startFromHead=True)], "error": "NotFound"}, method="fetchEvents", outputDataConfig=ODC,
   responses={"GetLogEvents": [{"error": "ResourceNotFoundException"}]})
 
+b(["V-60"], "a poll response without createdAt -> InvalidResponse", {"error": "InvalidResponse"},
+  config=CFG, dataset=one, responses={"StartBatchEvaluation": [STARTED], "GetBatchEvaluation": [{k: x for k, x in DONE.items() if k != "createdAt"}]})
+b(["V-61"], "an empty onlineEvaluationConfigArn -> InvalidConfig before any call", {"calls": [], "invocations": {}, "error": "InvalidConfig"},
+  config={**CFG, "dataSource": {"type": "onlineEvaluation", "onlineEvaluationConfigArn": ""}}, dataset=one, responses={})
 SIM1 = SIM("s", actorProfile=AP, input="q", maxTurns=1)
 b(["V-56"], "a simulated scenario without assertions has no groundTruth key", {"calls": [START_CALL([{"sessionId": SID("s"), "testScenarioId": "s"}], CW_SRC([SID("s")], iso(0), iso(1))), GB]},
   langs=["python"], config=CFG, dataset={"scenarios": [SIM1]}, actor={"acts": [{"message": None, "stop": True, "stopReason": "goal_completed"}]},

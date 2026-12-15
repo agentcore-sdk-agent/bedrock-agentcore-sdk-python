@@ -217,8 +217,7 @@
    "poll": "GetOnlineEvaluationConfig",
    "id": "onlineEvaluationConfigId",
    "deleted": "ResourceNotFoundException",
-   "client": "EvaluationClient",
-   "errorField": "failureReason"
+   "client": "EvaluationClient"
   },
   {
    "client": "DatasetClient",
@@ -247,7 +246,14 @@
     "UPDATE_FAILED"
    ],
    "errorField": "failureReason",
-   "then": "GetDataset with datasetId and the started datasetVersion; return that response"
+   "then": {
+    "op": "GetDataset",
+    "params": {
+     "datasetId": "$id",
+     "datasetVersion": "$start.datasetVersion"
+    },
+    "returns": "its response"
+   }
   },
   {
    "client": "DatasetClient",
@@ -348,7 +354,7 @@
   "InvalidArgument": "bad caller input: missing agentId/logGroupName, malformed parameter name, an operation outside a client's allow-list, no outputDataConfig",
   "InvalidLevel": "evaluator level not in constants.levels",
   "InvalidConfig": "a configuration value is out of range (WaitConfig, batch run config, data source)",
-  "Failed": "waiter reached a failure status (carries status)",
+  "Failed": "a waiter reached a failure status; carries status and, when the waiter has an errorField, that field's value as reason",
   "Timeout": "a waiter exceeded maxWait, or the batch runner exceeded pollingTimeoutSeconds",
   "ServiceError:<Code>": "AWS service error, code preserved",
   "InvalidEvent": "code-evaluator Lambda event missing evaluationLevel or evaluationInput.sessionSpans",
@@ -491,20 +497,34 @@
   "note": "waiter statuses and error fields were checked against these model versions"
  },
  "clients": {
-  "dataPlaneService": "bedrock-agentcore",
-  "controlPlaneService": "bedrock-agentcore-control",
-  "endpointOverrideEnv": {
-   "dataPlane": "BEDROCK_AGENTCORE_DP_ENDPOINT",
-   "controlPlane": "BEDROCK_AGENTCORE_CP_ENDPOINT"
+  "services": {
+   "dataPlane": "bedrock-agentcore",
+   "controlPlane": "bedrock-agentcore-control",
+   "logs": "logs"
   },
+  "awsSdkPackages": {
+   "ts": {
+    "dataPlane": "@aws-sdk/client-bedrock-agentcore",
+    "controlPlane": "@aws-sdk/client-bedrock-agentcore-control",
+    "logs": "@aws-sdk/client-cloudwatch-logs"
+   }
+  },
+  "logsOperations": [
+   "StartQuery",
+   "GetQueryResults",
+   "GetLogEvents"
+  ],
   "userAgent": {
    "format": "bedrock-agentcore/{sdkVersion}",
    "integrationSourceFormat": "bedrock-agentcore/{sdkVersion} (integration_source={integrationSource})",
-   "integrationSourceChars": "lowercased; only a-z, 0-9, '-' and '_' kept"
-  },
-  "regionEnv": [
-   "AWS_REGION",
-   "AWS_DEFAULT_REGION"
-  ]
- }
+   "integrationSourceChars": "lowercased; only a-z, 0-9, '-' and '_' kept; nothing appended if the result is empty"
+  }
+ },
+ "u64Fields": [
+  "startTimeUnixNano",
+  "endTimeUnixNano",
+  "durationNano",
+  "timeUnixNano",
+  "observedTimeUnixNano"
+ ]
 }

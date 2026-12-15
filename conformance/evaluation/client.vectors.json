@@ -320,67 +320,67 @@
    },
    "collectedSpans": [
     {
-     "traceId": "00000000000000000000000000000001",
+     "traceId": "00000000000000000000000000000008",
      "spanId": "x00",
      "attributes": {}
     },
     {
-     "traceId": "00000000000000000000000000000002",
+     "traceId": "00000000000000000000000000000003",
      "spanId": "x01",
      "attributes": {}
     },
     {
-     "traceId": "00000000000000000000000000000003",
+     "traceId": "0000000000000000000000000000000c",
      "spanId": "x02",
      "attributes": {}
     },
     {
-     "traceId": "00000000000000000000000000000004",
+     "traceId": "00000000000000000000000000000001",
      "spanId": "x03",
      "attributes": {}
     },
     {
-     "traceId": "00000000000000000000000000000005",
+     "traceId": "00000000000000000000000000000006",
      "spanId": "x04",
      "attributes": {}
     },
     {
-     "traceId": "00000000000000000000000000000006",
+     "traceId": "0000000000000000000000000000000a",
      "spanId": "x05",
      "attributes": {}
     },
     {
-     "traceId": "00000000000000000000000000000007",
+     "traceId": "00000000000000000000000000000002",
      "spanId": "x06",
      "attributes": {}
     },
     {
-     "traceId": "00000000000000000000000000000008",
+     "traceId": "0000000000000000000000000000000b",
      "spanId": "x07",
      "attributes": {}
     },
     {
-     "traceId": "00000000000000000000000000000009",
+     "traceId": "00000000000000000000000000000004",
      "spanId": "x08",
      "attributes": {}
     },
     {
-     "traceId": "0000000000000000000000000000000a",
+     "traceId": "00000000000000000000000000000009",
      "spanId": "x09",
      "attributes": {}
     },
     {
-     "traceId": "0000000000000000000000000000000b",
+     "traceId": "00000000000000000000000000000007",
      "spanId": "x10",
      "attributes": {}
     },
     {
-     "traceId": "0000000000000000000000000000000c",
+     "traceId": "00000000000000000000000000000005",
      "spanId": "x11",
      "attributes": {}
     },
     {
-     "traceId": "00000000000000000000000000000001",
+     "traceId": "00000000000000000000000000000008",
      "spanId": "dup",
      "attributes": {}
     }
@@ -410,67 +410,67 @@
        "evaluationInput": {
         "sessionSpans": [
          {
-          "traceId": "00000000000000000000000000000001",
+          "traceId": "00000000000000000000000000000008",
           "spanId": "x00",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000002",
+          "traceId": "00000000000000000000000000000003",
           "spanId": "x01",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000003",
+          "traceId": "0000000000000000000000000000000c",
           "spanId": "x02",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000004",
+          "traceId": "00000000000000000000000000000001",
           "spanId": "x03",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000005",
+          "traceId": "00000000000000000000000000000006",
           "spanId": "x04",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000006",
+          "traceId": "0000000000000000000000000000000a",
           "spanId": "x05",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000007",
+          "traceId": "00000000000000000000000000000002",
           "spanId": "x06",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000008",
+          "traceId": "0000000000000000000000000000000b",
           "spanId": "x07",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000009",
+          "traceId": "00000000000000000000000000000004",
           "spanId": "x08",
           "attributes": {}
          },
          {
-          "traceId": "0000000000000000000000000000000a",
+          "traceId": "00000000000000000000000000000009",
           "spanId": "x09",
           "attributes": {}
          },
          {
-          "traceId": "0000000000000000000000000000000b",
+          "traceId": "00000000000000000000000000000007",
           "spanId": "x10",
           "attributes": {}
          },
          {
-          "traceId": "0000000000000000000000000000000c",
+          "traceId": "00000000000000000000000000000005",
           "spanId": "x11",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000001",
+          "traceId": "00000000000000000000000000000008",
           "spanId": "dup",
           "attributes": {}
          }
@@ -478,16 +478,16 @@
        },
        "evaluationTarget": {
         "traceIds": [
-         "00000000000000000000000000000001",
-         "00000000000000000000000000000002",
-         "00000000000000000000000000000003",
-         "00000000000000000000000000000004",
-         "00000000000000000000000000000005",
-         "00000000000000000000000000000006",
-         "00000000000000000000000000000007",
          "00000000000000000000000000000008",
-         "00000000000000000000000000000009",
-         "0000000000000000000000000000000a"
+         "00000000000000000000000000000003",
+         "0000000000000000000000000000000c",
+         "00000000000000000000000000000001",
+         "00000000000000000000000000000006",
+         "0000000000000000000000000000000a",
+         "00000000000000000000000000000002",
+         "0000000000000000000000000000000b",
+         "00000000000000000000000000000004",
+         "00000000000000000000000000000009"
         ]
        }
       }
@@ -499,67 +499,67 @@
        "evaluationInput": {
         "sessionSpans": [
          {
-          "traceId": "00000000000000000000000000000001",
+          "traceId": "00000000000000000000000000000008",
           "spanId": "x00",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000002",
+          "traceId": "00000000000000000000000000000003",
           "spanId": "x01",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000003",
+          "traceId": "0000000000000000000000000000000c",
           "spanId": "x02",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000004",
+          "traceId": "00000000000000000000000000000001",
           "spanId": "x03",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000005",
+          "traceId": "00000000000000000000000000000006",
           "spanId": "x04",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000006",
+          "traceId": "0000000000000000000000000000000a",
           "spanId": "x05",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000007",
+          "traceId": "00000000000000000000000000000002",
           "spanId": "x06",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000008",
+          "traceId": "0000000000000000000000000000000b",
           "spanId": "x07",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000009",
+          "traceId": "00000000000000000000000000000004",
           "spanId": "x08",
           "attributes": {}
          },
          {
-          "traceId": "0000000000000000000000000000000a",
+          "traceId": "00000000000000000000000000000009",
           "spanId": "x09",
           "attributes": {}
          },
          {
-          "traceId": "0000000000000000000000000000000b",
+          "traceId": "00000000000000000000000000000007",
           "spanId": "x10",
           "attributes": {}
          },
          {
-          "traceId": "0000000000000000000000000000000c",
+          "traceId": "00000000000000000000000000000005",
           "spanId": "x11",
           "attributes": {}
          },
          {
-          "traceId": "00000000000000000000000000000001",
+          "traceId": "00000000000000000000000000000008",
           "spanId": "dup",
           "attributes": {}
          }
@@ -567,8 +567,8 @@
        },
        "evaluationTarget": {
         "traceIds": [
-         "0000000000000000000000000000000b",
-         "0000000000000000000000000000000c"
+         "00000000000000000000000000000007",
+         "00000000000000000000000000000005"
         ]
        }
       }
@@ -578,23 +578,23 @@
      {
       "evaluatorId": "Builtin.Correctness",
       "targets": [
-       "00000000000000000000000000000001",
-       "00000000000000000000000000000002",
-       "00000000000000000000000000000003",
-       "00000000000000000000000000000004",
-       "00000000000000000000000000000005",
-       "00000000000000000000000000000006",
-       "00000000000000000000000000000007",
        "00000000000000000000000000000008",
-       "00000000000000000000000000000009",
-       "0000000000000000000000000000000a"
+       "00000000000000000000000000000003",
+       "0000000000000000000000000000000c",
+       "00000000000000000000000000000001",
+       "00000000000000000000000000000006",
+       "0000000000000000000000000000000a",
+       "00000000000000000000000000000002",
+       "0000000000000000000000000000000b",
+       "00000000000000000000000000000004",
+       "00000000000000000000000000000009"
       ]
      },
      {
       "evaluatorId": "Builtin.Correctness",
       "targets": [
-       "0000000000000000000000000000000b",
-       "0000000000000000000000000000000c"
+       "00000000000000000000000000000007",
+       "00000000000000000000000000000005"
       ]
      }
     ]
@@ -1432,7 +1432,7 @@
     "V-09",
     "V-14"
    ],
-   "why": "reference inputs: assertions + trajectory (session) and string response -> last trace",
+   "why": "reference inputs: assertions + trajectory (session) and string response -> last trace in first-appearance order (not the largest id, not the last span's)",
    "method": "run",
    "args": {
     "evaluatorIds": [
@@ -1452,32 +1452,23 @@
    },
    "collectedSpans": [
     {
-     "traceId": "00000000000000000000000000000001",
-     "spanId": "s01",
-     "attributes": {}
-    },
-    {
-     "traceId": "00000000000000000000000000000001",
-     "spanId": "s02",
-     "attributes": {
-      "gen_ai.operation.name": "execute_tool"
-     }
-    },
-    {
      "traceId": "00000000000000000000000000000002",
-     "spanId": "s03",
+     "spanId": "l1",
      "attributes": {}
-    },
-    {
-     "traceId": "00000000000000000000000000000002",
-     "spanId": "s04",
-     "attributes": {
-      "gen_ai.operation.name": "execute_tool"
-     }
     },
     {
      "traceId": "00000000000000000000000000000003",
-     "spanId": "s05",
+     "spanId": "l2",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "l3",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "l4",
      "attributes": {}
     }
    ],
@@ -1506,32 +1497,23 @@
        "evaluationInput": {
         "sessionSpans": [
          {
-          "traceId": "00000000000000000000000000000001",
-          "spanId": "s01",
-          "attributes": {}
-         },
-         {
-          "traceId": "00000000000000000000000000000001",
-          "spanId": "s02",
-          "attributes": {
-           "gen_ai.operation.name": "execute_tool"
-          }
-         },
-         {
           "traceId": "00000000000000000000000000000002",
-          "spanId": "s03",
+          "spanId": "l1",
           "attributes": {}
-         },
-         {
-          "traceId": "00000000000000000000000000000002",
-          "spanId": "s04",
-          "attributes": {
-           "gen_ai.operation.name": "execute_tool"
-          }
          },
          {
           "traceId": "00000000000000000000000000000003",
-          "spanId": "s05",
+          "spanId": "l2",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "l3",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "l4",
           "attributes": {}
          }
         ]
@@ -1558,7 +1540,7 @@
          "context": {
           "spanContext": {
            "sessionId": "s",
-           "traceId": "00000000000000000000000000000003"
+           "traceId": "00000000000000000000000000000001"
           }
          },
          "expectedResponse": {
@@ -2384,6 +2366,2486 @@
    "expect": {
     "calls": [],
     "error": "InvalidArgument"
+   }
+  },
+  {
+   "id": "C24",
+   "decisions": [
+    "V-15"
+   ],
+   "why": "run stops at the first failed Evaluate: no request for later evaluators",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION",
+    "Builtin.Correctness": "SESSION"
+   },
+   "evaluateErrors": {
+    "0": "ThrottlingException"
+   },
+   "expect": {
+    "error": "ServiceError:ThrottlingException",
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "C25",
+   "decisions": [
+    "V-13",
+    "V-15"
+   ],
+   "why": "levels are looked up evaluator by evaluator: earlier evaluators are evaluated before an unknown level stops run",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Weird"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION",
+    "Weird": "AGENT"
+   },
+   "expect": {
+    "error": "InvalidLevel",
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     },
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Weird"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "C26",
+   "decisions": [
+    "V-14"
+   ],
+   "why": "empty assertions and expectedTrajectory count as unset: no evaluationReferenceInputs",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent",
+    "referenceInputs": {
+     "assertions": [],
+     "expectedTrajectory": []
+    }
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.Helpfulness",
+      "targets": "SESSION"
+     }
+    ]
+   }
+  },
+  {
+   "id": "C27",
+   "decisions": [
+    "V-26"
+   ],
+   "why": "TRACE with a traceId that no span has still sends exactly one request for that trace",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Correctness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent",
+    "traceId": "0000000000000000000000000000000a"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Correctness": "TRACE"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Correctness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Correctness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       },
+       "evaluationTarget": {
+        "traceIds": [
+         "0000000000000000000000000000000a"
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.Correctness",
+      "targets": [
+       "0000000000000000000000000000000a"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "C28",
+   "decisions": [
+    "V-02"
+   ],
+   "why": "19-digit timestamps in collected spans reach Evaluate exactly",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "b1",
+     "attributes": {},
+     "startTimeUnixNano": 1765000000123456789,
+     "endTimeUnixNano": 1765000002623456789
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "b1",
+          "attributes": {},
+          "startTimeUnixNano": 1765000000123456789,
+          "endTimeUnixNano": 1765000002623456789
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.Helpfulness",
+      "targets": "SESSION"
+     }
+    ]
+   }
+  },
+  {
+   "id": "C29",
+   "decisions": [
+    "V-24"
+   ],
+   "why": "logGroupName wins when agentId is also given",
+   "method": "run",
+   "args": {
+    "evaluatorIds": [
+     "Builtin.Helpfulness"
+    ],
+    "sessionId": "s",
+    "agentId": "my-agent",
+    "logGroupName": "/custom/lg"
+   },
+   "collectedSpans": [
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s01",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000001",
+     "spanId": "s02",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s03",
+     "attributes": {}
+    },
+    {
+     "traceId": "00000000000000000000000000000002",
+     "spanId": "s04",
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool"
+     }
+    },
+    {
+     "traceId": "00000000000000000000000000000003",
+     "spanId": "s05",
+     "attributes": {}
+    }
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "expect": {
+    "collector": {
+     "logGroupName": "/custom/lg",
+     "sessionId": "s",
+     "maxWaitSeconds": 60,
+     "pollIntervalSeconds": 2,
+     "windowSeconds": 604800
+    },
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "s02",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "s04",
+          "attributes": {
+           "gen_ai.operation.name": "execute_tool"
+          }
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "s05",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "evaluatorId": "Builtin.Helpfulness",
+      "targets": "SESSION"
+     }
+    ]
+   }
+  },
+  {
+   "id": "C30",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.Evaluate passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "Evaluate",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "Evaluate": [
+     {
+      "echo": "Evaluate",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "Evaluate",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "Evaluate",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C31",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.StartBatchEvaluation passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "StartBatchEvaluation",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "echo": "StartBatchEvaluation",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartBatchEvaluation",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "StartBatchEvaluation",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C32",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.GetBatchEvaluation passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "GetBatchEvaluation",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "GetBatchEvaluation": [
+     {
+      "echo": "GetBatchEvaluation",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "GetBatchEvaluation",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C33",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.ListBatchEvaluations passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "ListBatchEvaluations",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "ListBatchEvaluations": [
+     {
+      "echo": "ListBatchEvaluations",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "ListBatchEvaluations",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "ListBatchEvaluations",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C34",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.StopBatchEvaluation passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "StopBatchEvaluation",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "StopBatchEvaluation": [
+     {
+      "echo": "StopBatchEvaluation",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StopBatchEvaluation",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "StopBatchEvaluation",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C35",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.DeleteBatchEvaluation passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "DeleteBatchEvaluation",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "DeleteBatchEvaluation": [
+     {
+      "echo": "DeleteBatchEvaluation",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "DeleteBatchEvaluation",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "DeleteBatchEvaluation",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C36",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.StartDatasetGeneration passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "StartDatasetGeneration",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "StartDatasetGeneration": [
+     {
+      "echo": "StartDatasetGeneration",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartDatasetGeneration",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "StartDatasetGeneration",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C37",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.GetDatasetGeneration passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "GetDatasetGeneration",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "GetDatasetGeneration": [
+     {
+      "echo": "GetDatasetGeneration",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "GetDatasetGeneration",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "GetDatasetGeneration",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C38",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.ListDatasetGenerations passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "ListDatasetGenerations",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "ListDatasetGenerations": [
+     {
+      "echo": "ListDatasetGenerations",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "ListDatasetGenerations",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "ListDatasetGenerations",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C39",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.DeleteDatasetGeneration passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "DeleteDatasetGeneration",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "DeleteDatasetGeneration": [
+     {
+      "echo": "DeleteDatasetGeneration",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "DeleteDatasetGeneration",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "DeleteDatasetGeneration",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C40",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.CreateEvaluator passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "CreateEvaluator",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "CreateEvaluator": [
+     {
+      "echo": "CreateEvaluator",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "CreateEvaluator",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "CreateEvaluator",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C41",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.GetEvaluator passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "GetEvaluator",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "GetEvaluator": [
+     {
+      "echo": "GetEvaluator",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "GetEvaluator",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C42",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.ListEvaluators passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "ListEvaluators",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "ListEvaluators": [
+     {
+      "echo": "ListEvaluators",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "ListEvaluators",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "ListEvaluators",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C43",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.UpdateEvaluator passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "UpdateEvaluator",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "UpdateEvaluator": [
+     {
+      "echo": "UpdateEvaluator",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "UpdateEvaluator",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "UpdateEvaluator",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C44",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.DeleteEvaluator passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "DeleteEvaluator",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "DeleteEvaluator": [
+     {
+      "echo": "DeleteEvaluator",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "DeleteEvaluator",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "DeleteEvaluator",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C45",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.CreateOnlineEvaluationConfig passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "CreateOnlineEvaluationConfig",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "CreateOnlineEvaluationConfig": [
+     {
+      "echo": "CreateOnlineEvaluationConfig",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "CreateOnlineEvaluationConfig",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "CreateOnlineEvaluationConfig",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C46",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.GetOnlineEvaluationConfig passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "GetOnlineEvaluationConfig",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "GetOnlineEvaluationConfig": [
+     {
+      "echo": "GetOnlineEvaluationConfig",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "GetOnlineEvaluationConfig",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "GetOnlineEvaluationConfig",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C47",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.ListOnlineEvaluationConfigs passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "ListOnlineEvaluationConfigs",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "ListOnlineEvaluationConfigs": [
+     {
+      "echo": "ListOnlineEvaluationConfigs",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "ListOnlineEvaluationConfigs",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "ListOnlineEvaluationConfigs",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C48",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.UpdateOnlineEvaluationConfig passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "UpdateOnlineEvaluationConfig",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "UpdateOnlineEvaluationConfig": [
+     {
+      "echo": "UpdateOnlineEvaluationConfig",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "UpdateOnlineEvaluationConfig",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "UpdateOnlineEvaluationConfig",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C49",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "EvaluationClient.DeleteOnlineEvaluationConfig passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "EvaluationClient",
+   "op": "DeleteOnlineEvaluationConfig",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "DeleteOnlineEvaluationConfig": [
+     {
+      "echo": "DeleteOnlineEvaluationConfig",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "DeleteOnlineEvaluationConfig",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "DeleteOnlineEvaluationConfig",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C50",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "DatasetClient.CreateDataset passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "DatasetClient",
+   "op": "CreateDataset",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "CreateDataset": [
+     {
+      "echo": "CreateDataset",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "CreateDataset",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "CreateDataset",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C51",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "DatasetClient.GetDataset passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "DatasetClient",
+   "op": "GetDataset",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "GetDataset": [
+     {
+      "echo": "GetDataset",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "GetDataset",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "GetDataset",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C52",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "DatasetClient.ListDatasets passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "DatasetClient",
+   "op": "ListDatasets",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "ListDatasets": [
+     {
+      "echo": "ListDatasets",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "ListDatasets",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "ListDatasets",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C53",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "DatasetClient.UpdateDataset passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "DatasetClient",
+   "op": "UpdateDataset",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "UpdateDataset": [
+     {
+      "echo": "UpdateDataset",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "UpdateDataset",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "UpdateDataset",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C54",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "DatasetClient.DeleteDataset passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "DatasetClient",
+   "op": "DeleteDataset",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "DeleteDataset": [
+     {
+      "echo": "DeleteDataset",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "DeleteDataset",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "DeleteDataset",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C55",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "DatasetClient.CreateDatasetVersion passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "DatasetClient",
+   "op": "CreateDatasetVersion",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "CreateDatasetVersion": [
+     {
+      "echo": "CreateDatasetVersion",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "CreateDatasetVersion",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "CreateDatasetVersion",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C56",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "DatasetClient.ListDatasetVersions passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "DatasetClient",
+   "op": "ListDatasetVersions",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "ListDatasetVersions": [
+     {
+      "echo": "ListDatasetVersions",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "ListDatasetVersions",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "ListDatasetVersions",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C57",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "DatasetClient.AddDatasetExamples passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "DatasetClient",
+   "op": "AddDatasetExamples",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "AddDatasetExamples": [
+     {
+      "echo": "AddDatasetExamples",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "AddDatasetExamples",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "AddDatasetExamples",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C58",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "DatasetClient.UpdateDatasetExamples passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "DatasetClient",
+   "op": "UpdateDatasetExamples",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "UpdateDatasetExamples": [
+     {
+      "echo": "UpdateDatasetExamples",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "UpdateDatasetExamples",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "UpdateDatasetExamples",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C59",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "DatasetClient.DeleteDatasetExamples passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "DatasetClient",
+   "op": "DeleteDatasetExamples",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "DeleteDatasetExamples": [
+     {
+      "echo": "DeleteDatasetExamples",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "DeleteDatasetExamples",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "DeleteDatasetExamples",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C60",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "DatasetClient.ListDatasetExamples passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "DatasetClient",
+   "op": "ListDatasetExamples",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "ListDatasetExamples": [
+     {
+      "echo": "ListDatasetExamples",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "ListDatasetExamples",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "ListDatasetExamples",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C61",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "RecommendationClient.StartRecommendation passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "RecommendationClient",
+   "op": "StartRecommendation",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "StartRecommendation": [
+     {
+      "echo": "StartRecommendation",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartRecommendation",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "StartRecommendation",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C62",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "RecommendationClient.GetRecommendation passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "RecommendationClient",
+   "op": "GetRecommendation",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "GetRecommendation": [
+     {
+      "echo": "GetRecommendation",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "GetRecommendation",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "GetRecommendation",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C63",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "RecommendationClient.ListRecommendations passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "RecommendationClient",
+   "op": "ListRecommendations",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "ListRecommendations": [
+     {
+      "echo": "ListRecommendations",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "ListRecommendations",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "ListRecommendations",
+     "items": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "id": "C64",
+   "decisions": [
+    "V-23"
+   ],
+   "why": "RecommendationClient.DeleteRecommendation passes parameters and the response through unchanged",
+   "method": "passthrough",
+   "client": "RecommendationClient",
+   "op": "DeleteRecommendation",
+   "args": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "pyArgs": {
+    "someParam": "v",
+    "nested": {
+     "n": 1
+    }
+   },
+   "responses": {
+    "DeleteRecommendation": [
+     {
+      "echo": "DeleteRecommendation",
+      "items": [
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "DeleteRecommendation",
+      "params": {
+       "someParam": "v",
+       "nested": {
+        "n": 1
+       }
+      }
+     }
+    ],
+    "result": {
+     "echo": "DeleteRecommendation",
+     "items": [
+      1,
+      2
+     ]
+    }
    }
   }
  ]

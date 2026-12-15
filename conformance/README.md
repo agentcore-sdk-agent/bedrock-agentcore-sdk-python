@@ -11,111 +11,206 @@ spec/evaluation/
 ├── types.md             # types, error kinds, dependency interfaces
 ├── core.md              # pure functions
 ├── workflows.md         # loops, waits and calls over the dependency interfaces
-├── api.md               # public classes, pass-through operations, region, endpoints, user agent
+├── api.md               # public classes, pass-through operations, region, endpoints, user agent, TS packaging
 ├── data.json            # values
 └── simulator-prompt.j2  # the simulated actor's built-in prompt (Python only)
 conformance/
 ├── check_spec.py                    # checks that a spec and its tests agree (runs in CI)
 ├── evaluation/
 │   ├── *.vectors.json               #   the tests, one file per suite (see below)
-│   ├── check.py                     #   compares an SDK's results with the tests
+│   ├── check.py                     #   compares an SDK's results with the tests (standard library only)
 │   └── tools/                       #   generators, fakes for AWS and the clock, OpenTelemetry fixtures
 └── runners/                         # one runner per SDK and area; it feeds the tests to that SDK's public API
-    └── python/evaluation.py
+    ├── python/evaluation.py
+    └── ts/evaluation.ts             #   to be written with the TypeScript implementation
 ```
 
-Every test lists the decisions it checks in `decisions`, and every decision in the Markdown ends with a `**Tests:**` line naming its tests. `python3 conformance/check_spec.py evaluation` fails if a test has no decision, names one that doesn't exist, a decision has no status or no tests (unless it says `none (<reason>)`), or a `**Tests:**` line is out of date; `--fix-tests` rewrites those lines.
+Every test lists the decisions it checks in `decisions`, and every decision ends with a `**Tests:**` line naming its tests. `python3 conformance/check_spec.py evaluation` fails if:
+- a test has no decision, or names one that doesn't exist;
+- a decision has no status, or no tests (unless it says `none (<reason>)`);
+- a `**Tests:**` line is out of date;
+- a test has an unknown `langs` value;
+- a decision that applies to every SDK has only Python tests.
+
+`--fix-tests` rewrites the `**Tests:**` lines.
 
 ## Evaluation
 
-| Suite | Tests | What it checks | Spec |
+| Suite | Tests (all / TypeScript) | What it checks | Spec |
 |---|---|---|---|
-| `adot` | 23 | Converting agent traces (Strands spans) to ADOT documents | core 1 |
-| `client` | 23 | `EvaluationClient.run` requests and results; pass-through calls on all three clients | core 2, workflows 1, api |
-| `wait` | 24 | The "…AndWait" helpers of all three clients | workflows 3 |
-| `code_evaluator` | 11 | The code-based evaluator's Lambda contract | core 4 |
-| `runner` | 10 | The on-demand dataset runner | workflows 6 |
-| `collector` | 9 | Collecting spans from CloudWatch Logs | workflows 2 |
-| `dataset` | 18 | Dataset files and datasets from the dataset service | core 3, workflows 4 |
-| `scenario` | 19 | Running predefined scenarios; simulated scenarios, the actor and its prompt (Python only) | core 6, workflows 5 and 8 |
-| `batch` | 26 | The batch evaluation runner | core 5, workflows 7 |
+| `adot` | 27 / 27 | Converting agent traces (Strands spans) to ADOT documents | core 1 |
+| `client` | 64 / 62 | `EvaluationClient.run`; every pass-through operation of the three clients | core 2, workflows 1, api |
+| `wait` | 24 / 22 | The "…AndWait" helpers of all three clients | workflows 3 |
+| `code_evaluator` | 11 / 10 | The code-based evaluator's Lambda contract | core 4 |
+| `runner` | 15 / 15 | The on-demand dataset runner | workflows 6 |
+| `collector` | 10 / 10 | Collecting spans from CloudWatch Logs | workflows 2 |
+| `dataset` | 18 / 18 | Dataset files and datasets from the dataset service | core 3, workflows 4 |
+| `scenario` | 19 / 3 | Predefined scenarios; simulation (Python only); V-68 rejection (TS and Rust only) | workflows 5, 8 |
+| `batch` | 28 / 27 | The batch evaluation runner | core 5, workflows 7 |
+| **Total** | **216 / 194** | | |
 
 Run against the Python SDK, from `python-sdk/`:
 
 ```bash
 uv run python ../conformance/runners/python/evaluation.py > /tmp/evaluation-results.json
-uv run python ../conformance/evaluation/check.py "Python SDK" /tmp/evaluation-results.json
+python3 ../conformance/evaluation/check.py "Python SDK" /tmp/evaluation-results.json --lang python
 ```
 
 ## SDK status
 
-The spec says what every SDK must do; this section says where each SDK is today. A failing test is a place where that SDK differs from the spec, and is fixed in the SDK, not in the test.
+The spec says what every SDK must do; this section says where each SDK is today. A failing test marks a place where that SDK differs from the spec. Fix it in the SDK, not in the test.
 
 | SDK | Result |
 |---|---|
-| Python | 140 of 160 pass |
-| TypeScript | no Evaluation support yet; will run the shared tests and V-68's, not the Python-only ones |
-| Rust | no Evaluation support yet; same as TypeScript |
+| Python | 179 of 213 pass |
+| TypeScript | no Evaluation support yet; target 194 of 194 |
+| Rust | no Evaluation support yet |
 
-Simulation (simulated scenarios, the actor, its prompt) is Python only; those tests have `"langs": ["python"]`, and TypeScript and Rust instead get V-68's tests (`"langs": ["ts", "rust"]`), which expect `Unsupported`.
+Simulation (simulated scenarios, the actor, its prompt) is Python only. Those tests have `"langs": ["python"]`. TypeScript and Rust instead get V-68's tests (`"langs": ["ts", "rust"]`), which expect `Unsupported`.
 
-Python's 20 failures:
+Python's 34 failures:
 
 | Tests | Decision | Python today |
 |---|---|---|
 | C15 | V-11 | A failed evaluator lookup silently falls back to the SESSION level, and the fallback is cached |
-| C19 | V-23 | The allow-list has the typo `list_dataset_generation`, so `list_dataset_generations` can't be called |
+| C19, C38 | V-23 | The allow-list has the typo `list_dataset_generation`, so `list_dataset_generations` can't be called |
+| W02, W15, W17 | V-16 | Waiters read the reason from `statusReasons`, which neither `GetEvaluator` nor `GetDataset` returns, so the reason is always "Unknown" |
+| W05, W21 | V-16 | The reason is only in the message text (`"['quota']"`), not available as the field's value |
 | W06 | V-16 | A multi-status timeout message prints a set, so its order varies between runs |
-| W22 | V-16 | Online evaluation config waiters don't treat `ERROR` as a failure, so they wait until the timeout |
+| W22 | V-16 | Online evaluation config waiters don't treat `ERROR` as a failure |
 | W23, W24 | V-16 | Batch evaluation and recommendation waiters don't treat `DELETING` as a failure |
-| E11 | V-20 | Success responses include `null` error fields (`model_dump()`) |
+| E01 to E05, E09, E11 | V-20 | Lambda responses include unset fields as `null` (`model_dump()`) |
 | R09 | V-25 | The on-demand runner calls `Evaluate` with no spans when a scenario's collector returns none |
 | K08 | V-39 | The session id goes into the CloudWatch query unescaped |
-| K09 | V-37 | `Cancelled` and `Timeout` query statuses keep being polled until attempts run out |
+| K10 | V-37 | `Cancelled` and `Timeout` query statuses keep being polled until attempts run out |
 | D10, D16, D17, D18 | V-42 | A missing `scenario_id`, a missing `scenarios` key, `turns: null` and a turn without `input` raise `KeyError` or `TypeError` |
 | S07, S18, B02 | V-57 | Structured values become JSON with spaces and `\u` escapes; lists, numbers, booleans and `null` are printed with `str()` |
 | S16, S17 | V-51 | A custom actor prompt gets `actor_goal` instead of `goal`, printed as a Python dict |
+| B07 | V-55 | The online-evaluation source sends `sessionFilterConfig`; the service model's member is `timeRange`, so the service rejects the request |
 | B08 | V-58 | Batch sessions and failures are listed in completion order |
+| B25 | V-60 | A poll response without `createdAt` raises `KeyError` |
 
-Decisions with status `question` (V-06, V-07, V-08, V-19) record the current behaviour pending answers from the service team; their tests may change when those are answered.
+Python also differs from rules no shared test can check:
+- **V-65:** clients use boto3's region chain, most ignore the endpoint variables, and the runners and CloudWatch clients send no user-agent suffix.
+- **V-66:** dependencies can't be injected, so the Python runner patches module internals.
+- **V-04:** if event parsing fails after the span document is built, Python keeps the span document.
 
-The TypeScript and Rust SDKs have no Evaluation support yet, so they have no runner. When an SDK adds it, add `runners/<lang>/evaluation.*` following the contract below, and run `check.py` with `--lang ts` or `--lang rust`.
+Decisions with status `question` (V-06, V-07, V-08, V-19) record the current behaviour while the service team answers. Their tests may change when it does.
 
 ## Writing a runner
 
-A runner reads every `evaluation/<suite>.vectors.json`, drives the SDK's **public API** with the fakes described here, and writes one JSON file: `{"<suite>": [{"id": "<test id>", "actual": <output>}, ...], ...}`. Leave out tests whose `langs` list doesn't include your language.
+A runner reads every `evaluation/<suite>.vectors.json`, skips tests whose `langs` list doesn't include its language, and drives the SDK's **public API** with the fakes below, passed through the dependency parameters of V-66. It writes one JSON file: `{"<suite>": [{"id": "<test id>", "actual": <output>}, ...], ...}`.
 
-### Test files
+Rules for runners:
+- Every value in `actual` comes from the SDK or from what the fakes recorded. A runner never builds a result itself; for example, it doesn't write `"calls": []` when a call fails.
+- Errors are mapped from the SDK's error kinds (V-64), never from message text.
+- Fakes record operations they weren't given in `unexpected`; the runner adds a non-empty `unexpected` list to `actual`, and `check.py` fails the test.
 
-`{"suite": "<name>", "vectors": [<test>, ...]}`. Every test has `id`, `decisions`, `why` (a one-line description), optional `langs`, its inputs, and `expect`. The inputs of each suite are the fields used in its generator (`tools/build_*_vectors.py`); the Python runner shows how each maps to the API.
+The Python runner predates V-66 and breaks these rules in places:
+- it patches module internals;
+- it builds `InvalidConfig` results for configs Python rejects at construction;
+- it maps some errors by message text;
+- it re-cases batch results.
 
-### Neutral form
+Don't copy these shortcuts.
 
-Outputs are compared in a neutral form, so they don't depend on a language's naming:
+### Inputs, per suite
 
-- **SDK objects** (results, parsed datasets, parsed Lambda events): camelCase field names as in `spec/evaluation/types.md`, with unset fields left out. A scenario in a dataset has `"type": "predefined"` or `"simulated"`.
-- **Service calls**: `{"op": "<Operation>", "params": {<request, wire names>}}`, in call order. Timestamps in requests are ISO-8601 UTC strings (`2026-01-01T00:00:03Z`), except CloudWatch Logs `startTime`/`endTime`, which are epoch seconds.
-- **Generated session ids** (`<scenarioId>-<uuid4>`) are written as `{session:<scenarioId>}` everywhere they appear.
-- **Errors**: `{"error": "<kind>"}` with a kind from `errors` in the data file; `ServiceError:<Code>` for AWS errors; `Timeout` adds `message`; `Failed` adds `status`.
-- **Sleeps**: the list of every sleep the SDK asked for, in seconds, in order.
+All test values are JSON; integers above 2^53 occur (`u64Fields` in `data.json`) and must be read exactly (see "TypeScript runner").
+
+| Suite | Fields | Meaning |
+|---|---|---|
+| `adot` | `input` | `Span[]` exactly as types.md 1 defines it; call `convertStrandsToAdot(input)` |
+| `client` | `method` | `"run"` or `"passthrough"` |
+| | `client` | `EvaluationClient` (default), `DatasetClient` or `RecommendationClient` |
+| | `args` | `run`'s arguments, or the pass-through operation's parameters |
+| | `op` | the operation, for `passthrough` |
+| | `pyArgs` | Python-only keyword arguments; other runners ignore them |
+| | `collectedSpans` | what the fake `SpanCollector` returns |
+| | `levels`, `evaluateErrors`, `evaluateMode`, `responses` | fake service setup (Fakes) |
+| `wait` | `client`, `method` | the waiter, by its `data.json` name (`createEvaluatorAndWait`) |
+| | `args` | the start operation's parameters |
+| | `waitConfig` | `{maxWait, pollInterval}` |
+| | `responses` | fake service setup |
+| `code_evaluator` | `event` | the Lambda event |
+| | `returns` | what the evaluator function returns: `{"output": <EvaluatorOutput fields>}`, or `{"raw": <value>}` for a value that isn't an output (Python only) |
+| `runner` | `dataset` | a list of scenarios in neutral form (camelCase; no `type` means predefined) |
+| | `evaluatorIds`, `evaluationDelaySeconds`, `maxConcurrentScenarios` | the `EvaluationRunConfig` |
+| | `spansByScenario` | the fake `SpanCollector` returns `spansByScenario[scenarioId]` for a session id `<scenarioId>-<uuid>` |
+| | `levels`, `evaluateErrors` | fake service setup; index-keyed `evaluateErrors` appear only in single-scenario tests |
+| `collector` | `args` | constructor and `collect` arguments; `startTime`/`endTime` are ISO strings to convert to `time` |
+| | `responses` | fake `logs` service setup |
+| `dataset` | `method` | `"file"`: write `content` to a temporary file named `dataset.<format>` (`json` or `jsonl`) and use `FileDatasetProvider`. `"service"`: `DatasetManagementServiceProvider(args.datasetId, args.versionId?)` with the fake services and the fake `HttpGetter` |
+| | `responses`, `downloads` | fake setup |
+| `scenario` | `kind` | `predefined` (TS: `runScenario`/`PredefinedScenarioExecutor`) or `simulated` (TS: the same entry point, which must raise `Unsupported`); `actor`, `prompt` and `promptFile` are Python only |
+| | `scenario` | one scenario in neutral form with `type` |
+| | `agentReplies` | the fake invoker's replies |
+| `batch` | `method` | `"run"` → `runDatasetEvaluation(config, dataset, invoker)`; `"fetchEvents"` → `fetchEvaluationEvents(result)` with a `BatchEvaluationResult` whose only relevant field is `outputDataConfig` (null means unset) |
+| | `config` | the `BatchEvaluationRunConfig`; `dataSource.type` is `cloudWatch` or `onlineEvaluation` |
+| | `dataset` | `{scenarios: [...]}`, neutral form with `type` |
+| | `responses`, `invokeDelays`, `agentReplies` | fake setup |
+
+### Outputs: the neutral form
+
+- **SDK objects** (results, parsed datasets, parsed Lambda events): camelCase field names as in types.md, with unset fields left out. A waiter that returns nothing gives `"result": null`; in TypeScript, turn `undefined` into `null`. A scenario has `"type": "predefined"` or `"simulated"`.
+- **Service calls** (`calls`): `{"op": "<Operation>", "params": {<request, service member names>}}`, for every service, in call order.
+  - Timestamps in params and results are ISO-8601 UTC strings with whole seconds and `Z` (`2026-01-01T00:00:03Z`, not `.000Z`), except CloudWatch Logs `startTime`/`endTime`, which are epoch seconds.
+  - Fake responses give timestamps as these strings. The TypeScript fake converts them to `Date` before returning, and the runner converts `Date` back when writing.
+- **`collector`** (client suite): what `EvaluationClient.run` passed to its `SpanCollectorFactory` and collector: `{logGroupName, maxWaitSeconds, pollIntervalSeconds, sessionId, windowSeconds}`, where `windowSeconds` = `endTime − startTime` of the `collect` call, in whole seconds.
+- **`invocations`**: in the scenario suite, the list of `{payload, sessionId}` calls in order; in the runner and batch suites, a map from scenario id to the list of payloads.
+- **`downloads`**: the URLs fetched, in order.
+- **Generated session ids** (`<scenarioId>-<uuid4>`, lowercase v4 UUID) become tokens wherever they appear: the first distinct id for a scenario is `{session:<scenarioId>}`, and later distinct ids for the same scenario are `{session:<scenarioId>#2}`, `#3` and so on, numbered by first appearance in the output.
+- **Errors**: `{"error": "<kind>"}` with a kind from `errors` in `data.json`, written `ServiceError:<Code>` for service errors. `Timeout` adds `message`. `Failed` adds `status`, and `reason` when the error carries one.
+- **Sleeps**: the list of every `Clock.sleep` the SDK made, in seconds, in order.
 
 ### Comparison
 
-`check.py` asserts only the top-level keys in `expect`; inside them, values must match exactly (numbers compare by value). `"$any"` matches anything; `"$greeting"` matches any string in `scenarios.greetings`. In the `runner` suite, `evaluateCalls` compare as a multiset, since scenarios run concurrently. In `code_evaluator`, `null` fields in a response are ignored unless the test sets `strictNulls` (V-20).
+`check.py` asserts only the top-level keys in `expect`. Inside them:
+- maps must have exactly the expected keys;
+- an expected integer matches only an integer (so a rounded float fails);
+- booleans match only booleans;
+- `"$any"` matches anything;
+- `"$greeting"` matches any string in `scenarios.greetings`;
+- a top-level `"$absent"` means the key must not be present.
+
+In the `runner` suite, `evaluateCalls` compare as a multiset of per-session ordered lists, since scenarios run concurrently but each session's requests are ordered.
 
 ### Fakes
 
 | Fake | Behaviour |
 |---|---|
-| AWS services | One fake stands in for every client (data plane, control plane, CloudWatch Logs) and records each call. `GetEvaluator` returns `{"level": levels[id]}`, or raises if the entry is `{"error": code}`. `Evaluate` returns `{"evaluationResults": [{"evaluatorId", "targets": <traceIds, spanIds or "SESSION">}]}`, or `{}` when `evaluateMode` is `"empty"`; `evaluateErrors` raises by 0-based `Evaluate` call index or by evaluator id. Every other operation returns the next item of `responses[op]` (the last item repeats); an item `{"error": code}` raises an AWS error with that code. An operation not in `responses` is a test failure. |
-| Clock | Monotonic time starts at an arbitrary value; each sleep advances it and is recorded instead of waiting. Wall-clock time: the *k*-th reading (from 0) is `2026-01-01T00:00:00Z` + *k* seconds. Sleeps from the invoker's `invokeDelays` are real, so concurrency is real. |
-| Agent invoker | Records `{payload, sessionId}` per call. A payload of `"FAIL"` raises an error with the text `agent failed on FAIL`. Otherwise it returns the next item of `agentReplies`, or `"ok"`. It waits `invokeDelays[scenarioId]` real seconds first. |
-| Simulated actor, Python only (`scenario` tests of kind `simulated`, `batch`) | Replaces the actor: records `{initialQuery, maxTurns}` as `actorInit` and each call as `{"opening": true}` or `{"act": <text>}`; returns `actor.opening` or the next item of `actor.acts`. |
-| LLM, Python only (`scenario` tests of kind `actor`) | Replaces the actor's model: records the starting history (`[{role, text}]`) and each prompt (`llmPrompts`); returns the next item of `llm` as the structured reply. |
-| HTTP download (`dataset` tests) | `downloads[url]` is the body, or `{"status": code}` for an HTTP error. Downloaded URLs are recorded. |
+| AWS services | One fake stands in for every service (`dataPlane`, `controlPlane`, `logs`) and records each call as `{op, params}`. Behaviour by operation: (1) `GetEvaluator` for an id in `levels` returns `{evaluatorId, level}`, or raises if the entry is `{"error": code}`. (2) `Evaluate`, unless it is in `responses`, returns `{"evaluationResults": [{"evaluatorId", "targets": <traceIds, else spanIds, else "SESSION">}]}`, or `{}` when `evaluateMode` is `"empty"`; `evaluateErrors` raises by 0-based `Evaluate` call index (`"0"`) or by evaluator id. (3) Every other operation returns the next item of `responses[op]`, and the last item repeats; an item `{"error": code}` raises a `ServiceError` with that code. An operation not in `responses` raises and is recorded in `unexpected`. |
+| Clock | `monotonic()` starts at 1,000,000. `sleep(s)` records `s` and advances `monotonic` by `s` without waiting. `now()`: the *k*-th wall-clock reading (from 0) is `2026-01-01T00:00:00Z` + *k* seconds, so expected times depend on the SDK reading the wall clock exactly where the spec says (README, Time; V-47). |
+| Random | Real. Session ids must match `<scenarioId>-<lowercase uuid4>` to be tokenized. |
+| Agent invoker | Records each call. A payload of `"FAIL"` raises an error with the message `agent failed on FAIL`. Otherwise it returns the next item of `agentReplies` (one shared sequence), or `"ok"`. It first waits `invokeDelays[scenarioId]` **real** seconds, not through the fake Clock, so completion order really differs from dataset order (B08). |
+| Span collector | `collectedSpans` (client suite) or `spansByScenario` (runner suite), returned as given. |
+| HTTP getter (`dataset`) | `downloads[url]` is the body, or `{"status": code}` for an HTTP error. Fetched URLs are recorded. |
+| Simulated actor and LLM | Python only; see `runners/python/evaluation.py`. |
+
+## TypeScript runner
+
+To be written as `conformance/runners/ts/evaluation.ts` with the implementation (api.md, V-71). It imports the package from `ts-sdk/src` and runs with `npx tsx`:
+
+```bash
+cd ts-sdk
+npx tsx ../conformance/runners/ts/evaluation.ts > /tmp/evaluation-results-ts.json
+python3 ../conformance/evaluation/check.py "TypeScript SDK" /tmp/evaluation-results-ts.json --lang ts
+```
+
+The job is done when this reports 194/194 pass.
+
+- **Big integers.** Read the test files with a lossless JSON parser (the same one the SDK uses, README Integers), so `u64Fields` values arrive as `bigint`. Write results with a serializer that writes `bigint` as plain digits. Plain `JSON.parse` / `JSON.stringify` fail the adot, collector and V-02 tests.
+- **Fakes.** Implement the fakes above as the SDK's own interfaces (`AwsCaller`, `Clock`, `HttpGetter`, `SpanCollector`, `SpanCollectorFactory`, `AgentInvoker`); `tools/fakes.py` is the reference implementation. Raise fake service errors as the SDK's `EvaluationError` of kind `ServiceError` with `code` set.
+- **Dates.** Convert ISO strings in fake responses to `Date`, and `Date` in recorded calls and results back to second-precision ISO.
 
 ## Rules
 
 - Don't edit a test to make an SDK pass. Change the spec first, with a decision, then the test.
-- To change behaviour: edit the decision in `spec/<area>/*.md` (and the value in `spec/<area>/data.json` if it changes), regenerate the tests with `tools/build_*_vectors.py` from `python-sdk/`, run `check_spec.py --fix-tests`, then each SDK's runner.
-- Expected values are written by hand from the spec, except the `adot` suite's, which were recorded from the Python SDK and reviewed against core.md section 1, and the built-in prompt text, which is rendered from the spec's own template.
+- To change behaviour:
+  1. Edit the decision in `spec/<area>/*.md`, and the value in `spec/<area>/data.json` if it changes.
+  2. Regenerate the tests with `tools/build_*_vectors.py` from `python-sdk/`.
+  3. Run `check_spec.py --fix-tests`.
+  4. Run each SDK's runner.
+- Expected values are written by hand from the spec, with two exceptions:
+  - the `adot` suite's, which were recorded from the Python SDK and reviewed against core.md section 1;
+  - the built-in prompt text, which is the spec's own template file.

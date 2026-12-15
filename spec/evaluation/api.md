@@ -9,19 +9,19 @@ What each SDK exports. Names are re-cased per language; parameters can be keywor
 | `EvaluationClient(region?, integrationSource?)` | `run(...)` (workflows 1); `getEvaluatorLevel(evaluatorId) → Level` (V-12); the operations in `passthrough.EvaluationClient`; the waiters in `waiters` whose `client` is `EvaluationClient` |
 | `DatasetClient(region?, integrationSource?)` | the operations in `passthrough.DatasetClient`; its waiters |
 | `RecommendationClient(region?, integrationSource?)` | the operations in `passthrough.RecommendationClient`; its waiter |
-| `convertStrandsToAdot(spans)` | core 1 |
-| `isToolSpan(span)`, `toolSpanIds(spans, traceId?)`, `traceIds(spans)` | core 2 |
-| `AgentSpanCollector` | the `SpanCollector` interface |
+| `convertStrandsToAdot(spans)`, the OpenTelemetry adapter (`fromReadableSpan` in TypeScript) | core 1, V-01 |
+| `planEvaluation(...)`, `isToolSpan(span)`, `toolSpanIds(spans, traceId?)`, `traceIds(spans)` | core 2 |
+| `AgentSpanCollector` | the `SpanCollector` interface (types.md 3; the same thing under its public name) |
 | `CloudWatchAgentSpanCollector(logGroupName, region?, maxWaitSeconds?, pollIntervalSeconds?)` | workflows 2 |
-| code-evaluator wrapper | turns `(EvaluatorInput, context) → EvaluatorOutput` into a Lambda handler (core 4); a decorator in Python |
+| code-evaluator wrapper | turns `(EvaluatorInput, context) → EvaluatorOutput` into a Lambda handler (core 4); `@custom_code_based_evaluator()` in Python, `codeEvaluatorHandler(fn)` in TypeScript |
 | `DatasetProvider` | interface with `getDataset() → Dataset` |
-| `FileDatasetProvider(path)` | V-40 |
+| `parseDataset(text, jsonLines)`, `FileDatasetProvider(path)` | V-40 to V-42 |
 | `DatasetManagementServiceProvider(datasetId, versionId?, client?)` | V-43 |
-| `PredefinedScenarioExecutor(invoker)` | `runScenario(scenario) → ScenarioRun` (workflows 5) |
+| `PredefinedScenarioExecutor(invoker)` | `runScenario(scenario) → ScenarioRun` (workflows 5). In TypeScript and Rust it accepts any `Scenario` and rejects a simulated one (V-68) |
 | `SimulatedScenarioExecutor(invoker, simulation?)`, `SimulationConfig` | Python only (workflows 8) |
 | `OnDemandEvaluationDatasetRunner(region?)` | `run(config, dataset, invoker, spanCollector) → RunResult` (workflows 6) |
 | `BatchEvaluationRunner(region?)` | `runDatasetEvaluation(config, dataset, invoker) → BatchEvaluationResult`; `fetchEvaluationEvents(result)` (workflows 7) |
-| types | everything in types.md 1 |
+| types and errors | everything in types.md 1; the error type(s) of V-64; the dependency interfaces of types.md 3 |
 
 ## 2. Service clients
 
@@ -29,22 +29,22 @@ What each SDK exports. Names are re-cased per language; parameters can be keywor
 
 **Status:** accepted
 **Rule:**
-- **Region:** the `region` parameter, else the first of the environment variables in `clients.regionEnv` that is set, else `constants.defaultRegion`.
-- **Services:** data-plane operations use `clients.dataPlaneService`, control-plane operations `clients.controlPlaneService` (the `dataPlane` and `controlPlane` lists in `passthrough`).
-- **Endpoints:** when the variable in `clients.endpointOverrideEnv` for a plane is set, that plane's calls go to its value instead of the default endpoint.
-- **User agent:** every call appends `clients.userAgent.format` to the AWS SDK's user agent, or `integrationSourceFormat` when `integrationSource` is given, after cleaning it as `integrationSourceChars` says.
+- **Region:** the `region` parameter, else the AWS SDK's default region resolution for that language (environment and shared config), else `constants.defaultRegion`.
+- **Services:** data-plane operations go to `clients.services.dataPlane`, control-plane operations to `clients.services.controlPlane` (the `dataPlane` and `controlPlane` lists in `passthrough`), and CloudWatch Logs operations to `clients.services.logs`.
+- **Endpoints and credentials:** follow the SDK's existing conventions for its other AgentCore clients: the same endpoint-override environment variables and validation, and the same way of passing credentials and AWS SDK client options. (TypeScript: `BEDROCK_AGENTCORE_DATA_PLANE_ENDPOINT` via `ts-sdk/src/_utils/endpoints.ts`, plus `credentials` and `clientConfig` options. Python: `BEDROCK_AGENTCORE_DP_ENDPOINT` and `BEDROCK_AGENTCORE_CP_ENDPOINT`.)
+- **User agent:** calls made by `EvaluationClient`, `DatasetClient` and `RecommendationClient` add `clients.userAgent.format`, or `integrationSourceFormat` when `integrationSource` is given after cleaning it as `integrationSourceChars` says, as the AWS SDK's user-agent suffix (`user_agent_extra` in boto3; in AWS SDK v3, the `customUserAgent` pair `["bedrock-agentcore", sdkVersion]` plus `["integration_source", source]`, since v3 escapes free text).
 **Tests:** none (these configure the AWS SDK, below the AwsCaller interface the tests fake)
 
 ### V-23: Pass-through operations
 
 **Status:** accepted
-**Rule:** Each client exposes exactly the operations in its `passthrough` entry, as methods named after the operation. A call passes its parameters to the service and returns the response, both unchanged. Each SDK's build checks the lists against the service models in `serviceModels`.
-**Tests:** C19, C21, C22
+**Rule:** Each client exposes exactly the operations in its `passthrough` entry, as methods named after the operation (`listDatasetGenerations` in TypeScript). A call passes its parameters to the service and returns the response, both unchanged apart from response metadata (types.md 3). Each SDK has a unit test that every listed operation exists in its AWS SDK (in TypeScript: the `${op}Command` export of the package in `clients.awsSdkPackages.ts`), and pins AWS SDK package versions that have them all.
+**Tests:** C19, C21, C22, C30, C31, C32, C33, C34, C35, C36, C37, C38, C39, C40, C41, C42, C43, C44, C45, C46, C47, C48, C49, C50, C51, C52, C53, C54, C55, C56, C57, C58, C59, C60, C61, C62, C63, C64
 
 ### V-29: Operations outside the allow-list
 
 **Status:** accepted
-**Rule:** In SDKs where a caller can name an operation at run time (Python's attribute lookup), naming one that isn't in the client's `passthrough` entry is `InvalidArgument`, with no call. Statically typed SDKs simply have no such method.
+**Rule:** Python only (the one SDK where a caller can name an operation at run time, through attribute lookup): naming one that isn't in the client's `passthrough` entry is `InvalidArgument`, with no call. Statically typed SDKs simply have no such method.
 **Tests:** C20, C23
 
 ### V-31: Python keyword arguments
@@ -52,3 +52,15 @@ What each SDK exports. Names are re-cased per language; parameters can be keywor
 **Status:** accepted
 **Rule:** Python only: waiters and pass-through methods take snake_case keyword arguments and convert their names to the service's camelCase. A name that can't be converted (such as `evaluator__name`) is `InvalidArgument`. Other SDKs take the service's member names in their own idiom, so these tests run only for Python or give Python's arguments in a `pyArgs` field.
 **Tests:** C21, W12, W13
+
+## 3. TypeScript package
+
+### V-71: Where Evaluation lives in ts-sdk
+
+**Status:** accepted
+**Rule:**
+- Source in `ts-sdk/src/evaluation/`, exported from the package root as the `evaluation` namespace and as the subpath `./evaluation`. The code-evaluator wrapper and its types are also the subpath `./evaluation/code-evaluator`, which imports nothing else from the package, so a Lambda bundle stays small.
+- Values from `data.json` are TypeScript constants in `src/evaluation/constants.ts`; a unit test loads `spec/evaluation/data.json` and checks they are equal.
+- The package's usual gates apply: vitest unit tests under `src/**/__tests__` meeting the coverage threshold, lint, type check and TSDoc.
+- The conformance runner is `conformance/runners/ts/evaluation.ts` (conformance/README.md, "TypeScript runner"). The work is done when `check.py` with `--lang ts` reports every test passing.
+**Tests:** none (packaging; checked by the ts-sdk build and the conformance run)

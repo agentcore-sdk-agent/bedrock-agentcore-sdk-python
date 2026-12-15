@@ -48,7 +48,7 @@ cases = [
     (["V-32"], "attribute value types: int, float, bool, list", [span("d1b2c3d4e5f60719", "chat", attrs={"i": 42, "f": 0.25, "tiny": 1e-07, "big": 1e21, "b": True, "l": ["a", "b"], "nl": [1, 2, 3]})]),
     (["V-01"], "status ERROR, kind CLIENT, flags 0", [span("d1b2c3d4e5f6071a", "http", kind="CLIENT", status="ERROR", context={"traceId": T, "spanId": "d1b2c3d4e5f6071a", "traceFlags": 0})]),
     (["V-33"], "no scope, no resource -> empty strings and empty attributes", [span("d1b2c3d4e5f6071b", "bare", scope=None, resource=None)]),
-    (["V-03"], "ids: uppercase input and short ids are lower-cased and zero-padded", [span("00000000000000AB", "pad", context={"traceId": "00000000000000000000000000ABCDEF", "spanId": "00000000000000AB", "traceFlags": 1}, parent="0000000000000001")]),
+    (["V-03"], "ids: uppercase input and short ids are lower-cased and zero-padded", [span("AB", "pad", context={"traceId": "ABCDEF", "spanId": "AB", "traceFlags": 1}, parent="1")]),
     (["V-04"], "span without context is skipped", [span("e1b2c3d4e5f60718", "lost", context=None)]),
     (["V-04"], "span without timestamps is skipped", [span("e1b2c3d4e5f60719", "untimed", start=None)]),
     (["V-32"], "large payload (64 KiB) is not truncated", [span("e1b2c3d4e5f6071a", "chat", attrs=LLM, events=[U("x" * 65536), C("y" * 65536)])]),
@@ -62,6 +62,14 @@ cases = [
     (["V-07"], "execute_tool: events are read in order; a later tool message without an id clears it, the choice then supplies it, and the last choice is the output",
      [span("b1b2c3d4e5f6071c", "execute_tool x", attrs=TOOL, events=[ev("gen_ai.tool.message", content="first", id="t1"), ev("gen_ai.tool.message", content="second"),
                                                                       ev("gen_ai.choice", message="out1", id="c1"), ev("gen_ai.choice", message="out2", id="c2")])]),
+    (["V-04"], "bad spans are skipped without affecting the others: good, no context, start time only, good",
+     [span("c000000000000001", "good-1"), span("c000000000000002", "no-ctx", context=None), span("c000000000000003", "start-only", endTimeUnixNano=None), span("c000000000000004", "good-2")]),
+    (["V-08"], "one execute_tool span with user, choice and tool events: span document, conversation record, tool record, in that order",
+     [span("c000000000000005", "execute_tool get_weather", attrs=TOOL, events=[U("weather?"), ev("gen_ai.tool.message", content='{"city":"Paris"}', id="t9"), C("18C")])]),
+    (["V-32"], "documents come out in input order, not start-time or id order", [
+        span("d000000000000009", "second-started-first-listed", start=t0 + 5_000_000_000), span("d000000000000001", "first-started-last-listed", start=t0)]),
+    (["V-33"], "a scope without a version gets version \"\"; a log record on that span has scope {name}", [
+        span("d00000000000000a", "chat", attrs=LLM, scope={"name": "strands"}, events=[U("q"), C("a")])]),
 ]
 vectors = []
 for i, (decisions, why, spans) in enumerate(cases, 1):

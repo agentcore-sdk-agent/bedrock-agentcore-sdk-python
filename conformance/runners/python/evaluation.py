@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parents[2] / "evaluation" / "tools"))
-from fakes import SESSION_RE, FakeClock, FakeServices, FakeWallClock, error_kind, tokenize_sessions  # noqa: E402
+from fakes import INSTANCES, SESSION_RE, FakeClock, FakeServices, FakeWallClock, error_kind, tokenize_sessions  # noqa: E402
 from otel_fixture import neutral_to_readable  # noqa: E402
 
 from botocore.exceptions import ClientError  # noqa: E402
@@ -215,12 +215,17 @@ def run_runner(v):
     runner = OnDemandEvaluationDatasetRunner(region="us-west-2")
     runner._client = runner._control_client = fake
     with mock.patch.object(on_demand_mod, "time", clock):
-        res = runner.run(EvaluationRunConfig(evaluator_config=EvaluatorConfig(evaluator_ids=v["evaluatorIds"]), evaluation_delay_seconds=v.get("evaluationDelaySeconds", 0)),
-                         ds, invoker, Collector())
+        try:
+            cfg = EvaluationRunConfig(evaluator_config=EvaluatorConfig(evaluator_ids=v["evaluatorIds"]), evaluation_delay_seconds=v["evaluationDelaySeconds"],
+                                      max_concurrent_scenarios=v["maxConcurrentScenarios"])
+            res = runner.run(cfg, ds, invoker, Collector())
+        except Exception as e:  # the error is reported with whatever the fakes recorded
+            return tokenize_sessions({"invocations": invoker.by_scenario, "calls": fake.calls,
+                                      **(error_kind(e) or {"error": "InvalidConfig" if isinstance(e, ValueError) else f"Unexpected:{e!r}"})}, invoker.sessions)
     results = [neutral({"scenarioId": r.scenario_id, "sessionId": r.session_id, "status": r.status, "error": r.error,
                         "evaluatorResults": [{"evaluatorId": e.evaluator_id, "results": e.results} for e in r.evaluator_results]}, drop_none=True) for r in res.scenario_results]
     return tokenize_sessions({"invocations": invoker.by_scenario, "evaluateCalls": [c for c in fake.calls if c["op"] == "Evaluate"],
-                              "sleeps": clock.sleeps, "result": results}, invoker.sessions)
+                              "calls": fake.calls, "sleeps": clock.sleeps, "result": results}, invoker.sessions)
 
 
 def run_collector(v):
@@ -290,7 +295,7 @@ def run_scenario(v):
         r = ex.run_scenario(sc)
     out = {**record, "invocations": invoker.calls,
            "result": neutral(drop_none({"scenarioId": r.scenario_id, "sessionId": r.session_id, "status": r.status, "error": r.error, "startTime": r.start_time, "endTime": r.end_time}))}
-    return tokenize_sessions(out, {r.session_id: r.scenario_id, **invoker.sessions})
+    return tokenize_sessions(out, [*invoker.sessions, r.session_id])
 
 
 def run_actor(v):
@@ -376,5 +381,14 @@ def run_batch(v):
 
 SUITES = (("adot", run_adot), ("client", run_client), ("wait", run_wait), ("code_evaluator", run_code_evaluator), ("runner", run_runner),
           ("collector", run_collector), ("dataset", run_dataset), ("scenario", run_scenario), ("batch", run_batch))
-out = {suite: [{"id": v["id"], "actual": fn(v)} for v in load(suite)] for suite, fn in SUITES}
+def run_one(fn, v):
+    INSTANCES.clear()
+    actual = fn(v)
+    unexpected = [op for f in INSTANCES for op in f.unexpected]
+    if unexpected and isinstance(actual, dict):
+        actual = {**actual, "unexpected": unexpected}
+    return actual
+
+
+out = {suite: [{"id": v["id"], "actual": run_one(fn, v)} for v in load(suite) if "python" in v.get("langs", ["python"])] for suite, fn in SUITES}
 json.dump(out, sys.stdout, ensure_ascii=False)

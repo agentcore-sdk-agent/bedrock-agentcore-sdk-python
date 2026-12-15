@@ -44,13 +44,19 @@ These hold everywhere unless a decision says otherwise.
 
 **Names.** The spec uses camelCase. Each SDK re-cases names to its language (`run_dataset_evaluation` in Python and Rust, `runDatasetEvaluation` in TypeScript). Service request and response members keep the service's names in every SDK. Dataset files use snake_case in every SDK, because the files are shared (core 3).
 
-**Optional values.** `x?` means optional. An unset optional is left out of maps and JSON; it is never written as `null`. Reading a value, a missing key and a `null` value mean the same thing.
+**Optional values.** `x?` means optional. An unset optional is left out of maps and JSON; it is never written as `null` (the one exception is `parentSpanId: null` in ADOT span documents, V-03). Reading a value, a missing key and a `null` value mean the same thing. An empty string or empty list is set, unless a decision says otherwise (V-14).
 
-**JSON text.** When the SDK turns a value into text (V-57) it writes compact JSON: no whitespace between tokens, map keys in insertion order, non-ASCII characters as they are, and `/` unescaped. Numbers: integers as integers; a float with an integral value as an integer (`1.0` → `1`); other floats in the shortest form that reads back as the same 64-bit float. This is what `JSON.stringify` and `serde_json` produce.
+**JSON text.** When the SDK turns a value into text (V-57) it writes compact JSON: no whitespace between tokens, map keys in insertion order, non-ASCII characters as they are, and `/` unescaped. Numbers: u64 values (below) as their exact digits; every other number as ECMAScript's `Number::toString` writes it (what `JSON.stringify` produces), so `1.0` → `1`, `0.1` → `0.1`, `1e21` → `1e+21`. TypeScript gets this from `JSON.stringify` except for `bigint`, which needs a serializer that writes digits. Python and Rust (`serde_json` writes `1.0`) need to format floats themselves.
 
-**Integers.** Nanosecond timestamps are unsigned 64-bit integers and stay exact everywhere they travel: span input, converted documents, query results, JSON text (V-02). SDKs whose default number type is a 64-bit float (TypeScript) use `bigint` or an equivalent for them.
+**Integers.** The keys in `data.json` at `u64Fields` hold unsigned 64-bit nanosecond values, which are above 2^53. They stay exact everywhere they travel: span input, converted documents, CloudWatch query results, the `Evaluate` request body, and JSON text (V-02). Other numbers are ordinary 64-bit floats or integers within 2^53.
 
-**Time.** All time comes from the Clock interface. Wall-clock times are UTC; in neutral test results they are ISO-8601 strings ending in `Z`. Durations are seconds as numbers. Service time parameters are what the service model says (epoch seconds for CloudWatch Logs, timestamps for AgentCore).
+In TypeScript this means:
+- u64 fields are `bigint` in SDK types and in parsed JSON; other numbers stay `number`. Comparisons that mix them (such as V-36's sort with a missing value counted as 0) compare as `bigint`.
+- JSON that can hold u64 fields (CloudWatch `@message` rows, `GetLogEvents` messages) is parsed with a lossless parser that turns integers above `Number.MAX_SAFE_INTEGER` into `bigint`, such as `lossless-json` or `json-bigint`. Node 20's `JSON.parse` can't do this.
+- Requests whose body carries u64 fields (`Evaluate`'s `sessionSpans`) are serialized with bigint written as digits, through AWS SDK v3 middleware that replaces the default JSON serialization of that document.
+- Known limit: the Lambda runtime parses a code evaluator's event with `JSON.parse` before the SDK sees it, so u64 values in `sessionSpans` reach a TypeScript code evaluator rounded. This is accepted and documented for users.
+
+**Time.** All time comes from the Clock interface: `Clock.now()` for wall-clock instants (UTC), `Clock.monotonic()` for measuring elapsed time. The SDK reads the wall clock only where a decision says so (workflows 1 step 2, V-47); every other time measurement uses `monotonic`. Durations are seconds as numbers. Service time parameters follow the service model: epoch seconds (rounded down) for CloudWatch Logs `StartQuery`; timestamps for AgentCore, passed to the AWS SDK as its native timestamp type (`Date` in TypeScript).
 
 **Errors.** Each language uses its own error types, but every failure belongs to one of the kinds in `data.json` at `errors` (types.md 2), and tests check the kind. A service error keeps the service's error code. Messages are language-defined unless a decision gives one in `data.json`.
 

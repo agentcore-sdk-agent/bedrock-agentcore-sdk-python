@@ -9,7 +9,9 @@ For spec/AREA/*.md, spec/AREA/data.json and conformance/AREA/*.vectors.json it c
   - decision ids are unique across the area's Markdown files;
   - each decision has a "**Status:**" line (accepted, proposed or question) and a "**Tests:**" line;
   - test ids are unique, and every test lists at least one decision that exists;
-  - each decision's "**Tests:**" line names exactly the tests that list that decision.
+  - each decision's "**Tests:**" line names exactly the tests that list that decision;
+  - test `langs` values are python, ts or rust, and a decision that applies to every SDK has at least one test that
+    runs for TypeScript (a decision is Python-only when its section heading or its rule says "Python only").
 A decision that can't be checked by a shared test says so with "**Tests:** none (<reason>)".
 """
 import json, pathlib, re, sys
@@ -55,16 +57,22 @@ def check(area):
     except (OSError, ValueError) as e:
         problems.append(f"{data_path.relative_to(ROOT)}: {e}")
 
-    listed, status, untestable, where = {}, {}, set(), {}  # decision id -> tests on its Tests: line
+    listed, status, untestable, where, py_only = {}, {}, set(), {}, set()  # decision id -> tests on its Tests: line
     for md_path in spec_files(area):
-        current = None
+        current, section_py = None, False
         for n, line in enumerate(md_path.read_text().splitlines(), 1):
             loc = f"{md_path.relative_to(ROOT)}:{n}"
+            if line.startswith("## "):
+                section_py, current = "Python only" in line, None
+            if current and line.startswith("**Rule:**") and "Python only" in line:
+                py_only.add(current)
             if m := HEADING.match(line):
                 current = m.group(1)
                 if current in listed:
                     problems.append(f"{loc}: decision {current} defined twice (first at {where[current]})")
                 listed[current], where[current] = None, loc
+                if section_py:
+                    py_only.add(current)
             elif line.startswith("**Status:**") and current:
                 status[current] = line.split("**Status:**", 1)[1].strip().split()[0].rstrip(".,;:") if line.split("**Status:**", 1)[1].strip() else ""
                 if status[current] not in STATUSES:
@@ -83,7 +91,7 @@ def check(area):
         if d not in status:
             problems.append(f"{where[d]}: {d} has no **Status:** line")
 
-    tagged, seen = {}, set()  # decision id -> tests that list it
+    tagged, seen, ts_tagged = {}, set(), {}  # decision id -> tests that list it
     for path in sorted((ROOT / "conformance" / area).glob("*.vectors.json")):
         for v in json.loads(path.read_text())["vectors"]:
             tid = v["id"]
@@ -92,7 +100,12 @@ def check(area):
             seen.add(tid)
             if not v.get("decisions"):
                 problems.append(f"{path.name}: {tid} lists no decisions")
+            bad = set(v.get("langs", [])) - {"python", "ts", "rust"}
+            if bad:
+                problems.append(f"{path.name}: {tid} has unknown langs {sorted(bad)}")
             for d in v.get("decisions", []):
+                if "ts" in v.get("langs", ["ts"]):
+                    ts_tagged.setdefault(d, set()).add(tid)
                 if d not in listed:
                     problems.append(f"{path.name}: {tid} lists {d}, which isn't in spec/{area}/")
                 tagged.setdefault(d, set()).add(tid)
@@ -110,6 +123,10 @@ def check(area):
             problems.append(f"{where[d]}: {d} **Tests:** line is out of date"
                             + (f"; add {', '.join(missing)}" if missing else "")
                             + (f"; remove {', '.join(extra)}" if extra else ""))
+
+    for d in listed:
+        if d in tagged and d not in py_only and d not in ts_tagged:
+            problems.append(f"{where[d]}: {d} applies to every SDK but all its tests are Python-only")
 
     counts = {s: sum(1 for d in listed if status.get(d) == s) for s in sorted(STATUSES)}
     print(f"{area}: {len(listed)} decisions ({', '.join(f'{n} {s}' for s, n in counts.items())}), {len(seen)} tests, {len(problems)} problems")

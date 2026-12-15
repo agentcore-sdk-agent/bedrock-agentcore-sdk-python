@@ -73,6 +73,8 @@
      }
     ]
    },
+   "evaluationDelaySeconds": 0,
+   "maxConcurrentScenarios": 5,
    "expect": {
     "invocations": {
      "weather": [
@@ -83,6 +85,7 @@
       "hey"
      ]
     },
+    "sleeps": [],
     "evaluateCalls": [
      {
       "op": "Evaluate",
@@ -385,6 +388,8 @@
      }
     ]
    },
+   "evaluationDelaySeconds": 0,
+   "maxConcurrentScenarios": 5,
    "expect": {
     "invocations": {
      "bad": [
@@ -475,6 +480,8 @@
    "evaluateErrors": {
     "Builtin.Helpfulness": "ThrottlingException"
    },
+   "evaluationDelaySeconds": 0,
+   "maxConcurrentScenarios": 5,
    "expect": {
     "invocations": {
      "greet": [
@@ -575,6 +582,8 @@
      }
     ]
    },
+   "evaluationDelaySeconds": 0,
+   "maxConcurrentScenarios": 5,
    "expect": {
     "invocations": {
      "greet": [
@@ -582,6 +591,14 @@
      ]
     },
     "evaluateCalls": [],
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "custom-1"
+      }
+     }
+    ],
     "result": [
      {
       "scenarioId": "greet",
@@ -624,6 +641,8 @@
      }
     ]
    },
+   "evaluationDelaySeconds": 0,
+   "maxConcurrentScenarios": 5,
    "expect": {
     "invocations": {
      "greet": [
@@ -688,6 +707,7 @@
     ]
    },
    "evaluationDelaySeconds": 30,
+   "maxConcurrentScenarios": 5,
    "expect": {
     "sleeps": [
      30
@@ -760,6 +780,7 @@
     ]
    },
    "evaluationDelaySeconds": 30,
+   "maxConcurrentScenarios": 5,
    "expect": {
     "sleeps": [],
     "result": [
@@ -862,6 +883,8 @@
    "evaluateErrors": {
     "0": "ThrottlingException"
    },
+   "evaluationDelaySeconds": 0,
+   "maxConcurrentScenarios": 5,
    "expect": {
     "invocations": {
      "big": [
@@ -1082,6 +1105,8 @@
    "spansByScenario": {
     "quiet": []
    },
+   "evaluationDelaySeconds": 0,
+   "maxConcurrentScenarios": 5,
    "expect": {
     "invocations": {
      "quiet": [
@@ -1138,10 +1163,329 @@
     "ts",
     "rust"
    ],
+   "evaluationDelaySeconds": 0,
+   "maxConcurrentScenarios": 5,
    "expect": {
     "invocations": {},
     "evaluateCalls": [],
     "error": "Unsupported"
+   }
+  },
+  {
+   "id": "R11",
+   "decisions": [
+    "V-13"
+   ],
+   "why": "an unknown level marks the scenario FAILED",
+   "dataset": [
+    {
+     "scenarioId": "greet",
+     "turns": [
+      {
+       "input": "hey"
+      }
+     ]
+    }
+   ],
+   "evaluatorIds": [
+    "Weird"
+   ],
+   "levels": {
+    "Weird": "AGENT"
+   },
+   "spansByScenario": {
+    "greet": [
+     {
+      "traceId": "00000000000000000000000000000006",
+      "spanId": "b1",
+      "attributes": {}
+     }
+    ]
+   },
+   "evaluationDelaySeconds": 0,
+   "maxConcurrentScenarios": 5,
+   "expect": {
+    "evaluateCalls": [],
+    "result": [
+     {
+      "scenarioId": "greet",
+      "sessionId": "{session:greet}",
+      "status": "FAILED",
+      "error": "$any",
+      "evaluatorResults": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "R12",
+   "decisions": [
+    "V-14"
+   ],
+   "why": "turn i's expectedResponse -> trace i; a turn without one adds nothing; turns beyond the traces add nothing",
+   "dataset": [
+    {
+     "scenarioId": "multi",
+     "turns": [
+      {
+       "input": "a",
+       "expectedResponse": "A"
+      },
+      {
+       "input": "b"
+      },
+      {
+       "input": "c",
+       "expectedResponse": "C"
+      }
+     ]
+    }
+   ],
+   "evaluatorIds": [
+    "Builtin.Helpfulness"
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "spansByScenario": {
+    "multi": [
+     {
+      "traceId": "00000000000000000000000000000004",
+      "spanId": "c1",
+      "attributes": {}
+     },
+     {
+      "traceId": "00000000000000000000000000000005",
+      "spanId": "c2",
+      "attributes": {}
+     }
+    ]
+   },
+   "evaluationDelaySeconds": 0,
+   "maxConcurrentScenarios": 5,
+   "expect": {
+    "evaluateCalls": [
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000004",
+          "spanId": "c1",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000005",
+          "spanId": "c2",
+          "attributes": {}
+         }
+        ]
+       },
+       "evaluationReferenceInputs": [
+        {
+         "context": {
+          "spanContext": {
+           "sessionId": "{session:multi}",
+           "traceId": "00000000000000000000000000000004"
+          }
+         },
+         "expectedResponse": {
+          "text": "A"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "R13",
+   "decisions": [
+    "V-12"
+   ],
+   "why": "with one scenario at a time, each evaluator is looked up once for the whole run",
+   "dataset": [
+    {
+     "scenarioId": "a",
+     "turns": [
+      {
+       "input": "x"
+      }
+     ]
+    },
+    {
+     "scenarioId": "b",
+     "turns": [
+      {
+       "input": "y"
+      }
+     ]
+    }
+   ],
+   "evaluatorIds": [
+    "Builtin.Helpfulness"
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "spansByScenario": {
+    "a": [
+     {
+      "traceId": "00000000000000000000000000000007",
+      "spanId": "a1",
+      "attributes": {}
+     }
+    ],
+    "b": [
+     {
+      "traceId": "00000000000000000000000000000008",
+      "spanId": "b1",
+      "attributes": {}
+     }
+    ]
+   },
+   "maxConcurrentScenarios": 1,
+   "evaluationDelaySeconds": 0,
+   "expect": {
+    "calls": [
+     {
+      "op": "GetEvaluator",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness"
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000007",
+          "spanId": "a1",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Helpfulness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000008",
+          "spanId": "b1",
+          "attributes": {}
+         }
+        ]
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14",
+   "decisions": [
+    "V-69"
+   ],
+   "why": "maxConcurrentScenarios below 1 -> InvalidConfig before any call",
+   "dataset": [
+    {
+     "scenarioId": "a",
+     "turns": [
+      {
+       "input": "x"
+      }
+     ]
+    }
+   ],
+   "evaluatorIds": [
+    "Builtin.Helpfulness"
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "spansByScenario": {
+    "a": [
+     {
+      "traceId": "00000000000000000000000000000006",
+      "spanId": "b1",
+      "attributes": {}
+     }
+    ]
+   },
+   "maxConcurrentScenarios": 0,
+   "evaluationDelaySeconds": 0,
+   "expect": {
+    "invocations": {},
+    "calls": [],
+    "error": "InvalidConfig"
+   }
+  },
+  {
+   "id": "R15",
+   "decisions": [
+    "V-70"
+   ],
+   "why": "an evaluator listed twice gives one evaluatorResults entry holding both sets of results",
+   "dataset": [
+    {
+     "scenarioId": "greet",
+     "turns": [
+      {
+       "input": "hey"
+      }
+     ]
+    }
+   ],
+   "evaluatorIds": [
+    "Builtin.Helpfulness",
+    "Builtin.Helpfulness"
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "spansByScenario": {
+    "greet": [
+     {
+      "traceId": "00000000000000000000000000000006",
+      "spanId": "b1",
+      "attributes": {}
+     }
+    ]
+   },
+   "evaluationDelaySeconds": 0,
+   "maxConcurrentScenarios": 5,
+   "expect": {
+    "result": [
+     {
+      "scenarioId": "greet",
+      "sessionId": "{session:greet}",
+      "status": "COMPLETED",
+      "evaluatorResults": [
+       {
+        "evaluatorId": "Builtin.Helpfulness",
+        "results": [
+         {
+          "evaluatorId": "Builtin.Helpfulness",
+          "targets": "SESSION"
+         },
+         {
+          "evaluatorId": "Builtin.Helpfulness",
+          "targets": "SESSION"
+         }
+        ]
+       }
+      ]
+     }
+    ]
    }
   }
  ]

@@ -1915,12 +1915,12 @@
     {
      "name": "pad",
      "context": {
-      "traceId": "00000000000000000000000000ABCDEF",
-      "spanId": "00000000000000AB",
+      "traceId": "ABCDEF",
+      "spanId": "AB",
       "traceFlags": 1
      },
      "parent": {
-      "spanId": "0000000000000001"
+      "spanId": "1"
      },
      "kind": "INTERNAL",
      "status": {
@@ -2853,6 +2853,621 @@
      "flags": 1,
      "traceId": "5b8efff798038103d269b633813fc60c",
      "spanId": "b1b2c3d4e5f6071c"
+    }
+   ]
+  },
+  {
+   "id": "A24",
+   "decisions": [
+    "V-04"
+   ],
+   "why": "bad spans are skipped without affecting the others: good, no context, start time only, good",
+   "input": [
+    {
+     "name": "good-1",
+     "context": {
+      "traceId": "5b8efff798038103d269b633813fc60c",
+      "spanId": "c000000000000001",
+      "traceFlags": 1
+     },
+     "parent": {
+      "spanId": "eee19b7ec3c1b174"
+     },
+     "kind": "INTERNAL",
+     "status": {
+      "code": "UNSET"
+     },
+     "startTimeUnixNano": 1765000000123456789,
+     "endTimeUnixNano": 1765000002623456789,
+     "attributes": {},
+     "events": [],
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer",
+      "version": "1.12.0"
+     }
+    },
+    {
+     "name": "no-ctx",
+     "context": null,
+     "parent": {
+      "spanId": "eee19b7ec3c1b174"
+     },
+     "kind": "INTERNAL",
+     "status": {
+      "code": "UNSET"
+     },
+     "startTimeUnixNano": 1765000000123456789,
+     "endTimeUnixNano": 1765000002623456789,
+     "attributes": {},
+     "events": [],
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer",
+      "version": "1.12.0"
+     }
+    },
+    {
+     "name": "start-only",
+     "context": {
+      "traceId": "5b8efff798038103d269b633813fc60c",
+      "spanId": "c000000000000003",
+      "traceFlags": 1
+     },
+     "parent": {
+      "spanId": "eee19b7ec3c1b174"
+     },
+     "kind": "INTERNAL",
+     "status": {
+      "code": "UNSET"
+     },
+     "startTimeUnixNano": 1765000000123456789,
+     "endTimeUnixNano": null,
+     "attributes": {},
+     "events": [],
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer",
+      "version": "1.12.0"
+     }
+    },
+    {
+     "name": "good-2",
+     "context": {
+      "traceId": "5b8efff798038103d269b633813fc60c",
+      "spanId": "c000000000000004",
+      "traceFlags": 1
+     },
+     "parent": {
+      "spanId": "eee19b7ec3c1b174"
+     },
+     "kind": "INTERNAL",
+     "status": {
+      "code": "UNSET"
+     },
+     "startTimeUnixNano": 1765000000123456789,
+     "endTimeUnixNano": 1765000002623456789,
+     "attributes": {},
+     "events": [],
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer",
+      "version": "1.12.0"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer",
+      "version": "1.12.0"
+     },
+     "traceId": "5b8efff798038103d269b633813fc60c",
+     "spanId": "c000000000000001",
+     "parentSpanId": "eee19b7ec3c1b174",
+     "flags": 1,
+     "name": "good-1",
+     "kind": "INTERNAL",
+     "startTimeUnixNano": 1765000000123456789,
+     "endTimeUnixNano": 1765000002623456789,
+     "durationNano": 2500000000,
+     "attributes": {},
+     "status": {
+      "code": "UNSET"
+     }
+    },
+    {
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer",
+      "version": "1.12.0"
+     },
+     "traceId": "5b8efff798038103d269b633813fc60c",
+     "spanId": "c000000000000004",
+     "parentSpanId": "eee19b7ec3c1b174",
+     "flags": 1,
+     "name": "good-2",
+     "kind": "INTERNAL",
+     "startTimeUnixNano": 1765000000123456789,
+     "endTimeUnixNano": 1765000002623456789,
+     "durationNano": 2500000000,
+     "attributes": {},
+     "status": {
+      "code": "UNSET"
+     }
+    }
+   ]
+  },
+  {
+   "id": "A25",
+   "decisions": [
+    "V-08"
+   ],
+   "why": "one execute_tool span with user, choice and tool events: span document, conversation record, tool record, in that order",
+   "input": [
+    {
+     "name": "execute_tool get_weather",
+     "context": {
+      "traceId": "5b8efff798038103d269b633813fc60c",
+      "spanId": "c000000000000005",
+      "traceFlags": 1
+     },
+     "parent": {
+      "spanId": "eee19b7ec3c1b174"
+     },
+     "kind": "INTERNAL",
+     "status": {
+      "code": "UNSET"
+     },
+     "startTimeUnixNano": 1765000000123456789,
+     "endTimeUnixNano": 1765000002623456789,
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.name": "get_weather",
+      "gen_ai.tool.call.id": "tooluse_abc"
+     },
+     "events": [
+      {
+       "name": "gen_ai.user.message",
+       "attributes": {
+        "content": "weather?"
+       }
+      },
+      {
+       "name": "gen_ai.tool.message",
+       "attributes": {
+        "content": "{\"city\":\"Paris\"}",
+        "id": "t9"
+       }
+      },
+      {
+       "name": "gen_ai.choice",
+       "attributes": {
+        "message": "18C",
+        "finish_reason": "end_turn"
+       }
+      }
+     ],
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer",
+      "version": "1.12.0"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer",
+      "version": "1.12.0"
+     },
+     "traceId": "5b8efff798038103d269b633813fc60c",
+     "spanId": "c000000000000005",
+     "parentSpanId": "eee19b7ec3c1b174",
+     "flags": 1,
+     "name": "execute_tool get_weather",
+     "kind": "INTERNAL",
+     "startTimeUnixNano": 1765000000123456789,
+     "endTimeUnixNano": 1765000002623456789,
+     "durationNano": 2500000000,
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.name": "get_weather",
+      "gen_ai.tool.call.id": "tooluse_abc"
+     },
+     "status": {
+      "code": "UNSET"
+     }
+    },
+    {
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer"
+     },
+     "timeUnixNano": 1765000002623456789,
+     "observedTimeUnixNano": 1765000002623556789,
+     "severityNumber": 9,
+     "severityText": "",
+     "body": {
+      "output": {
+       "messages": [
+        {
+         "content": {
+          "message": "18C",
+          "finish_reason": "end_turn",
+          "tool.result": "{\"city\":\"Paris\"}"
+         },
+         "role": "assistant"
+        },
+        {
+         "content": "{\"city\":\"Paris\"}",
+         "role": "assistant"
+        }
+       ]
+      },
+      "input": {
+       "messages": [
+        {
+         "content": {
+          "content": "weather?"
+         },
+         "role": "user"
+        }
+       ]
+      }
+     },
+     "attributes": {
+      "event.name": "strands.telemetry.tracer"
+     },
+     "flags": 1,
+     "traceId": "5b8efff798038103d269b633813fc60c",
+     "spanId": "c000000000000005"
+    },
+    {
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer"
+     },
+     "timeUnixNano": 1765000002623456789,
+     "observedTimeUnixNano": 1765000002623556789,
+     "severityNumber": 9,
+     "severityText": "",
+     "body": {
+      "output": {
+       "messages": [
+        {
+         "content": {
+          "message": "18C",
+          "id": "t9"
+         },
+         "role": "assistant"
+        }
+       ]
+      },
+      "input": {
+       "messages": [
+        {
+         "content": {
+          "content": "{\"city\":\"Paris\"}",
+          "role": "tool",
+          "id": "t9"
+         },
+         "role": "tool"
+        }
+       ]
+      }
+     },
+     "attributes": {
+      "event.name": "strands.telemetry.tracer"
+     },
+     "flags": 1,
+     "traceId": "5b8efff798038103d269b633813fc60c",
+     "spanId": "c000000000000005"
+    }
+   ]
+  },
+  {
+   "id": "A26",
+   "decisions": [
+    "V-32"
+   ],
+   "why": "documents come out in input order, not start-time or id order",
+   "input": [
+    {
+     "name": "second-started-first-listed",
+     "context": {
+      "traceId": "5b8efff798038103d269b633813fc60c",
+      "spanId": "d000000000000009",
+      "traceFlags": 1
+     },
+     "parent": {
+      "spanId": "eee19b7ec3c1b174"
+     },
+     "kind": "INTERNAL",
+     "status": {
+      "code": "UNSET"
+     },
+     "startTimeUnixNano": 1765000005123456789,
+     "endTimeUnixNano": 1765000007623456789,
+     "attributes": {},
+     "events": [],
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer",
+      "version": "1.12.0"
+     }
+    },
+    {
+     "name": "first-started-last-listed",
+     "context": {
+      "traceId": "5b8efff798038103d269b633813fc60c",
+      "spanId": "d000000000000001",
+      "traceFlags": 1
+     },
+     "parent": {
+      "spanId": "eee19b7ec3c1b174"
+     },
+     "kind": "INTERNAL",
+     "status": {
+      "code": "UNSET"
+     },
+     "startTimeUnixNano": 1765000000123456789,
+     "endTimeUnixNano": 1765000002623456789,
+     "attributes": {},
+     "events": [],
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer",
+      "version": "1.12.0"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer",
+      "version": "1.12.0"
+     },
+     "traceId": "5b8efff798038103d269b633813fc60c",
+     "spanId": "d000000000000009",
+     "parentSpanId": "eee19b7ec3c1b174",
+     "flags": 1,
+     "name": "second-started-first-listed",
+     "kind": "INTERNAL",
+     "startTimeUnixNano": 1765000005123456789,
+     "endTimeUnixNano": 1765000007623456789,
+     "durationNano": 2500000000,
+     "attributes": {},
+     "status": {
+      "code": "UNSET"
+     }
+    },
+    {
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer",
+      "version": "1.12.0"
+     },
+     "traceId": "5b8efff798038103d269b633813fc60c",
+     "spanId": "d000000000000001",
+     "parentSpanId": "eee19b7ec3c1b174",
+     "flags": 1,
+     "name": "first-started-last-listed",
+     "kind": "INTERNAL",
+     "startTimeUnixNano": 1765000000123456789,
+     "endTimeUnixNano": 1765000002623456789,
+     "durationNano": 2500000000,
+     "attributes": {},
+     "status": {
+      "code": "UNSET"
+     }
+    }
+   ]
+  },
+  {
+   "id": "A27",
+   "decisions": [
+    "V-33"
+   ],
+   "why": "a scope without a version gets version \"\"; a log record on that span has scope {name}",
+   "input": [
+    {
+     "name": "chat",
+     "context": {
+      "traceId": "5b8efff798038103d269b633813fc60c",
+      "spanId": "d00000000000000a",
+      "traceFlags": 1
+     },
+     "parent": {
+      "spanId": "eee19b7ec3c1b174"
+     },
+     "kind": "INTERNAL",
+     "status": {
+      "code": "UNSET"
+     },
+     "startTimeUnixNano": 1765000000123456789,
+     "endTimeUnixNano": 1765000002623456789,
+     "attributes": {
+      "gen_ai.operation.name": "chat",
+      "gen_ai.system": "strands-agents",
+      "gen_ai.request.model": "us.anthropic.claude-sonnet-4-5",
+      "gen_ai.usage.input_tokens": 1520,
+      "gen_ai.usage.output_tokens": 230
+     },
+     "events": [
+      {
+       "name": "gen_ai.user.message",
+       "attributes": {
+        "content": "q"
+       }
+      },
+      {
+       "name": "gen_ai.choice",
+       "attributes": {
+        "message": "a",
+        "finish_reason": "end_turn"
+       }
+      }
+     ],
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands",
+      "version": ""
+     },
+     "traceId": "5b8efff798038103d269b633813fc60c",
+     "spanId": "d00000000000000a",
+     "parentSpanId": "eee19b7ec3c1b174",
+     "flags": 1,
+     "name": "chat",
+     "kind": "INTERNAL",
+     "startTimeUnixNano": 1765000000123456789,
+     "endTimeUnixNano": 1765000002623456789,
+     "durationNano": 2500000000,
+     "attributes": {
+      "gen_ai.operation.name": "chat",
+      "gen_ai.system": "strands-agents",
+      "gen_ai.request.model": "us.anthropic.claude-sonnet-4-5",
+      "gen_ai.usage.input_tokens": 1520,
+      "gen_ai.usage.output_tokens": 230
+     },
+     "status": {
+      "code": "UNSET"
+     }
+    },
+    {
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands"
+     },
+     "timeUnixNano": 1765000002623456789,
+     "observedTimeUnixNano": 1765000002623556789,
+     "severityNumber": 9,
+     "severityText": "",
+     "body": {
+      "output": {
+       "messages": [
+        {
+         "content": {
+          "message": "a",
+          "finish_reason": "end_turn"
+         },
+         "role": "assistant"
+        }
+       ]
+      },
+      "input": {
+       "messages": [
+        {
+         "content": {
+          "content": "q"
+         },
+         "role": "user"
+        }
+       ]
+      }
+     },
+     "attributes": {
+      "event.name": "strands"
+     },
+     "flags": 1,
+     "traceId": "5b8efff798038103d269b633813fc60c",
+     "spanId": "d00000000000000a"
     }
    ]
   }

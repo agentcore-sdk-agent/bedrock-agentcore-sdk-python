@@ -4,7 +4,8 @@
   {
    "id": "E01",
    "decisions": [
-    "V-19"
+    "V-19",
+    "V-20"
    ],
    "why": "minimal SESSION event -> defaults",
    "event": {
@@ -45,7 +46,8 @@
   {
    "id": "E02",
    "decisions": [
-    "V-19"
+    "V-19",
+    "V-20"
    ],
    "why": "TRACE event: first traceId becomes target_trace_id",
    "event": {
@@ -99,7 +101,8 @@
   {
    "id": "E03",
    "decisions": [
-    "V-19"
+    "V-19",
+    "V-20"
    ],
    "why": "TOOL_CALL event: first spanId becomes target_span_id",
    "event": {
@@ -145,7 +148,8 @@
   {
    "id": "E04",
    "decisions": [
-    "V-19"
+    "V-19",
+    "V-20"
    ],
    "why": "reference inputs: camelCase aliases parsed, unknown keys preserved",
    "event": {
@@ -230,7 +234,8 @@
   {
    "id": "E05",
    "decisions": [
-    "V-19"
+    "V-19",
+    "V-20"
    ],
    "why": "null evaluationTarget -> no targets",
    "event": {
@@ -340,7 +345,8 @@
   {
    "id": "E09",
    "decisions": [
-    "V-21"
+    "V-21",
+    "V-20"
    ],
    "why": "error response: errorCode without label",
    "event": {
@@ -430,7 +436,6 @@
      "label": "Pass"
     }
    },
-   "strictNulls": true,
    "expect": {
     "input": {
      "evaluationLevel": "SESSION",

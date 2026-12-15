@@ -244,8 +244,8 @@
       "turns": [
        {
         "input": {
-         "city": "Paris",
-         "unit": "°C"
+         "unit": "°C",
+         "city": "Paris"
         }
        }
       ]
@@ -311,7 +311,7 @@
             "turns": [
              {
               "input": {
-               "prompt": "{\"city\":\"Paris\",\"unit\":\"°C\"}"
+               "prompt": "{\"unit\":\"°C\",\"city\":\"Paris\"}"
               }
              }
             ]
@@ -638,6 +638,7 @@
     ]
    },
    "expect": {
+    "sleeps": [],
     "calls": [
      {
       "op": "StartBatchEvaluation",
@@ -694,9 +695,10 @@
   {
    "id": "B07",
    "decisions": [
+    "V-53",
     "V-55"
    ],
-   "why": "online evaluation source with the invocation time range",
+   "why": "online evaluation source with the invocation time range (timeRange); no ingestion sleep for online sources",
    "method": "run",
    "config": {
     "batchEvaluationName": "nightly",
@@ -742,6 +744,7 @@
     ]
    },
    "expect": {
+    "sleeps": [],
     "calls": [
      {
       "op": "StartBatchEvaluation",
@@ -758,7 +761,7 @@
        "dataSourceConfig": {
         "onlineEvaluationConfigSource": {
          "onlineEvaluationConfigArn": "arn:oec",
-         "sessionFilterConfig": {
+         "timeRange": {
           "startTime": "2026-01-01T00:00:00Z",
           "endTime": "2026-01-01T00:00:01Z"
          }
@@ -905,7 +908,24 @@
          "evaluatorId": "Builtin.Correctness"
         }
        ],
-       "dataSourceConfig": "$any",
+       "dataSourceConfig": {
+        "cloudWatchLogs": {
+         "serviceNames": [
+          "weather-agent"
+         ],
+         "logGroupNames": [
+          "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+         ],
+         "filterConfig": {
+          "timeRange": "$any",
+          "sessionIds": [
+           "{session:slow}",
+           "{session:medium}",
+           "{session:fast}"
+          ]
+         }
+        }
+       },
        "evaluationMetadata": {
         "sessionMetadata": [
          {
@@ -1376,7 +1396,16 @@
     ]
    },
    "expect": {
-    "error": "ServiceError:ThrottlingException"
+    "error": "ServiceError:ThrottlingException",
+    "calls": [
+     "$any",
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     }
+    ]
    }
   },
   {
@@ -1384,7 +1413,7 @@
    "decisions": [
     "V-59"
    ],
-   "why": "a StartBatchEvaluation error -> ServiceError",
+   "why": "a StartBatchEvaluation error -> ServiceError, no polling",
    "method": "run",
    "config": {
     "batchEvaluationName": "nightly",
@@ -1427,7 +1456,10 @@
     ]
    },
    "expect": {
-    "error": "ServiceError:ValidationException"
+    "error": "ServiceError:ValidationException",
+    "calls": [
+     "$any"
+    ]
    }
   },
   {
@@ -2008,6 +2040,106 @@
   {
    "id": "B25",
    "decisions": [
+    "V-60"
+   ],
+   "why": "a poll response without createdAt -> InvalidResponse",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1",
+      "batchEvaluationName": "nightly",
+      "status": "COMPLETED"
+     }
+    ]
+   },
+   "expect": {
+    "error": "InvalidResponse"
+   }
+  },
+  {
+   "id": "B26",
+   "decisions": [
+    "V-61"
+   ],
+   "why": "an empty onlineEvaluationConfigArn -> InvalidConfig before any call",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "onlineEvaluation",
+     "onlineEvaluationConfigArn": ""
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {},
+   "expect": {
+    "calls": [],
+    "invocations": {},
+    "error": "InvalidConfig"
+   }
+  },
+  {
+   "id": "B27",
+   "decisions": [
     "V-56"
    ],
    "why": "a simulated scenario without assertions has no groundTruth key",
@@ -2134,7 +2266,7 @@
    }
   },
   {
-   "id": "B26",
+   "id": "B28",
    "decisions": [
     "V-68"
    ],
