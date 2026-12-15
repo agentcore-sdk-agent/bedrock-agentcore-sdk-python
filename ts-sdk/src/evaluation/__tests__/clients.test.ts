@@ -215,6 +215,27 @@ describe('EvaluationClient', () => {
       expect(caller.operations()).toStrictEqual(['GetEvaluator', 'UpdateEvaluator', 'GetEvaluator', 'GetEvaluator'])
     })
 
+    it('does not remember a level looked up while the evaluator was being updated', async () => {
+      let release!: () => void
+      const held = new Promise<void>((resolve) => (release = resolve))
+      const caller = new FakeCaller({ GetEvaluator: [{ level: 'SESSION' }, { level: 'TRACE' }], UpdateEvaluator: [{}] })
+      const slowCaller: typeof caller = Object.assign(Object.create(caller), {
+        call: async (...args: Parameters<FakeCaller['call']>) => {
+          const reply = await caller.call(...args)
+          if (args[1] === 'GetEvaluator' && caller.calls.length === 1) await held
+          return reply
+        },
+      })
+      const client = new EvaluationClient({ awsCaller: slowCaller, clock: new FakeClock() })
+
+      const lookup = client.getEvaluatorLevel('a')
+      await client.updateEvaluator({ evaluatorId: 'a' })
+      release()
+
+      await expect(lookup).resolves.toBe('SESSION')
+      await expect(client.getEvaluatorLevel('a')).resolves.toBe('TRACE')
+    })
+
     it('does not remember an unknown level', async () => {
       const { client, caller } = evaluationClient({ GetEvaluator: [{ level: 'AGENT' }, {}, { level: 'SESSION' }] })
 

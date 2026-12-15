@@ -72,6 +72,9 @@ export class EvaluationError extends Error {
 
 /**
  * The text kept for an error from the caller's own code: its message, or its string form (V-64).
+ *
+ * @param err - The thrown value
+ * @returns Its text
  */
 export function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)

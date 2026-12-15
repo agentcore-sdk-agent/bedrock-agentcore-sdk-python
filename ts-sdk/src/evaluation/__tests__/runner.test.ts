@@ -222,6 +222,31 @@ describe('OnDemandEvaluationDatasetRunner', () => {
     ])
   })
 
+  it('runs at most maxConcurrentScenarios scenarios at once', async () => {
+    let inFlight = 0
+    let peak = 0
+    const slowInvoker: AgentInvoker = async () => {
+      peak = Math.max(peak, ++inFlight)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      inFlight--
+      return { agentOutput: 'ok' }
+    }
+    const runner = new OnDemandEvaluationDatasetRunner({
+      awsCaller: new FakeCaller({}),
+      clock: new FakeClock(),
+      random,
+    })
+
+    await runner.run(
+      { evaluatorIds: ['e'], maxConcurrentScenarios: 2 },
+      { scenarios: ['a', 'b', 'c', 'd'].map((id) => scenario(id, 'hi')) },
+      slowInvoker,
+      { collect: async () => [] }
+    )
+
+    expect(peak).toBe(2)
+  })
+
   it('uses the system clock and random UUID session ids by default', async () => {
     const runner = new OnDemandEvaluationDatasetRunner({ awsCaller: new FakeCaller({}) })
     const spanCollector: SpanCollector = { collect: async () => [] }
@@ -250,6 +275,22 @@ describe('mapConcurrently', () => {
 
     expect(results).toStrictEqual([0, 1, 2, 3, 4])
     expect(peak).toBe(2)
+  })
+
+  it('starts nothing after a call rejects, and raises once the calls in flight settle', async () => {
+    const started: number[] = []
+    let settled = 0
+    const mapped = mapConcurrently([0, 1, 2, 3, 4, 5], 2, async (_, i) => {
+      started.push(i)
+      if (i === 0) throw new Error('first')
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      settled++
+      if (i === 1) throw new Error('second')
+    })
+
+    await expect(mapped).rejects.toThrow('first')
+    expect(started).toStrictEqual([0, 1])
+    expect(settled).toBe(1)
   })
 
   it('handles no items', async () => {

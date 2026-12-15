@@ -51,6 +51,16 @@ export function parseDataset(text: string, jsonLines: boolean): Dataset {
 }
 
 /**
+ * A source of a dataset.
+ */
+export interface DatasetProvider {
+  /**
+   * Reads the dataset.
+   */
+  getDataset(): Promise<Dataset>
+}
+
+/**
  * Reads a dataset file as UTF-8; a path ending in `.jsonl` is read as JSON Lines.
  *
  * @example
@@ -58,7 +68,7 @@ export function parseDataset(text: string, jsonLines: boolean): Dataset {
  * const dataset = await new FileDatasetProvider('scenarios.jsonl').getDataset()
  * ```
  */
-export class FileDatasetProvider {
+export class FileDatasetProvider implements DatasetProvider {
   private readonly _path: string
 
   /**
@@ -101,20 +111,20 @@ export interface DatasetManagementServiceProviderOptions {
   client?: DatasetClient
 
   /**
-   * Downloads the dataset file. Defaults to an unsigned `fetch`.
+   * Downloads the dataset file. Defaults to an unsigned `fetch` that aborts after 60 seconds.
    */
   httpGetter?: HttpGetter
 }
 
 /**
- * Reads a dataset stored in the AgentCore dataset service (V-43).
+ * Reads a dataset stored in the AgentCore dataset service.
  *
  * @example
  * ```typescript
  * const dataset = await new DatasetManagementServiceProvider({ datasetId: 'ds-1', versionId: '3' }).getDataset()
  * ```
  */
-export class DatasetManagementServiceProvider {
+export class DatasetManagementServiceProvider implements DatasetProvider {
   private readonly _datasetId: string
   private readonly _versionId: string | undefined
   private readonly _client: DatasetClient
@@ -138,11 +148,11 @@ export class DatasetManagementServiceProvider {
    *   rules, `DownloadFailed`, or `ServiceError`
    */
   async getDataset(): Promise<Dataset> {
-    const { downloadUrl } = await this._client.getDataset({
+    const { downloadUrl, status } = await this._client.getDataset({
       datasetId: this._datasetId,
       ...(this._versionId !== undefined ? { datasetVersion: this._versionId } : {}),
     })
-    if (!downloadUrl) invalid(`GetDataset response for ${this._datasetId} has no downloadUrl`)
+    if (!downloadUrl) invalid(`GetDataset response for ${this._datasetId} has no downloadUrl (status ${status})`)
     let body: Uint8Array
     try {
       body = await this._httpGetter.get(downloadUrl)
@@ -155,7 +165,7 @@ export class DatasetManagementServiceProvider {
     try {
       text = new globalThis.TextDecoder('utf-8', { fatal: true }).decode(body)
     } catch (err) {
-      return invalid(`Dataset ${this._datasetId} is not valid UTF-8`, err)
+      invalid(`Dataset ${this._datasetId} is not valid UTF-8`, err)
     }
     return parseDataset(text, true)
   }

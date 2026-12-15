@@ -29,7 +29,7 @@ export interface PredefinedScenarioExecutorOptions {
  *
  * @example
  * ```typescript
- * const run = await new PredefinedScenarioExecutor(invoker).runScenario(dataset.scenarios[0])
+ * const run = await new PredefinedScenarioExecutor(invoker).runScenario(scenario)
  * ```
  */
 export class PredefinedScenarioExecutor {
@@ -78,6 +78,8 @@ export class PredefinedScenarioExecutor {
 /**
  * Returns the scenarios unchanged if none is simulated (V-68).
  *
+ * @param scenarios - Scenarios to check
+ * @returns The same scenarios, typed as predefined
  * @throws EvaluationError `Unsupported` if any scenario is simulated
  */
 export function predefinedOnly(scenarios: readonly Scenario[]): PredefinedScenario[] {

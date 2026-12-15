@@ -4,13 +4,13 @@
 
 import { EvaluationClient } from './clients.js'
 import { CONSTANTS, ON_DEMAND_RUNNER } from './constants.js'
-import { systemClock } from './dependencies.js'
+import { defaultRandom, systemClock } from './dependencies.js'
 import { EvaluationError, errorText } from './errors.js'
 import { evaluationResults, planEvaluation } from './planning.js'
 import { PredefinedScenarioExecutor, predefinedOnly } from './scenario.js'
 
-import type { ServiceClientOptions } from './clients.js'
-import type { AgentInvoker, Clock, Random, SpanCollector } from './dependencies.js'
+import type { AwsSdkCallerOptions } from './aws-caller.js'
+import type { AgentInvoker, AwsCaller, Clock, Random, SpanCollector } from './dependencies.js'
 import type {
   Dataset,
   EvaluationResult,
@@ -24,7 +24,18 @@ import type {
 /**
  * Options for {@link OnDemandEvaluationDatasetRunner}.
  */
-export interface OnDemandEvaluationDatasetRunnerOptions extends ServiceClientOptions {
+export interface OnDemandEvaluationDatasetRunnerOptions extends AwsSdkCallerOptions {
+  /**
+   * Makes the service calls. Defaults to the AWS SDK clients; when given, `region`, `credentialsProvider` and
+   * `clientConfig` are unused.
+   */
+  awsCaller?: AwsCaller
+
+  /**
+   * Clock for scenario times and the evaluation delay. Defaults to the system clock.
+   */
+  clock?: Clock
+
   /**
    * Source of session ids. Defaults to random UUIDs.
    */
@@ -43,22 +54,23 @@ export interface OnDemandEvaluationDatasetRunnerOptions extends ServiceClientOpt
 export class OnDemandEvaluationDatasetRunner {
   private readonly _client: EvaluationClient
   private readonly _clock: Clock
-  private readonly _random: Random | undefined
+  private readonly _random: Random
 
   /**
-   * @param options - Region, credentials, user agent and dependencies
+   * @param options - Region, credentials and dependencies
    */
   constructor(options: OnDemandEvaluationDatasetRunnerOptions = {}) {
     this._client = new EvaluationClient(options)
     this._clock = options.clock ?? systemClock
-    this._random = options.random
+    this._random = options.random ?? defaultRandom
   }
 
   /**
    * Invokes the agent for every scenario, waits `evaluationDelaySeconds` for spans, then collects and evaluates each
-   * completed scenario. Agent, collector, level and `Evaluate` failures are reported per scenario, not raised.
+   * completed scenario. Agent and collector errors, and service errors from level lookups and `Evaluate`, are reported
+   * per scenario; any other error from a lookup or `Evaluate` rejects the run.
    *
-   * @param config - Evaluators, concurrency and evaluation delay
+   * @param config - Evaluators, concurrency (default 5) and evaluation delay (default 180 seconds)
    * @param dataset - Scenarios to run
    * @param invoker - Invokes the agent under evaluation
    * @param spanCollector - Collects each scenario's spans
@@ -87,10 +99,7 @@ export class OnDemandEvaluationDatasetRunner {
     }
     const scenarios = predefinedOnly(dataset.scenarios)
 
-    const executor = new PredefinedScenarioExecutor(invoker, {
-      clock: this._clock,
-      ...(this._random ? { random: this._random } : {}),
-    })
+    const executor = new PredefinedScenarioExecutor(invoker, { clock: this._clock, random: this._random })
     const runs = await mapConcurrently(scenarios, maxConcurrentScenarios, (scenario) => executor.runScenario(scenario))
     if (evaluationDelaySeconds > 0 && runs.some((run) => run.status === 'COMPLETED')) {
       await this._clock.sleep(evaluationDelaySeconds)
@@ -164,7 +173,13 @@ export class OnDemandEvaluationDatasetRunner {
 }
 
 /**
- * Maps `items` with at most `limit` calls of `fn` in flight, returning the results in input order.
+ * Maps `items` with at most `limit` calls of `fn` in flight. After a call rejects, no new call starts, and the first
+ * error is raised once the calls in flight settle.
+ *
+ * @param items - Items to map
+ * @param limit - Maximum calls in flight, at least 1
+ * @param fn - Maps one item, given its index
+ * @returns The results, in input order
  */
 export async function mapConcurrently<T, R>(
   items: readonly T[],
@@ -173,13 +188,19 @@ export async function mapConcurrently<T, R>(
 ): Promise<R[]> {
   const results = new Array<R>(items.length)
   let next = 0
+  let failure: { error: unknown } | undefined
   const worker = async (): Promise<void> => {
-    while (next < items.length) {
+    while (next < items.length && !failure) {
       const i = next++
-      results[i] = await fn(items[i]!, i)
+      try {
+        results[i] = await fn(items[i]!, i)
+      } catch (error) {
+        failure ??= { error }
+      }
     }
   }
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  if (failure) throw failure.error
   return results
 }
 
