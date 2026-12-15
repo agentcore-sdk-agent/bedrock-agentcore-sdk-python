@@ -11,6 +11,8 @@ This document guides AI agents working in the AgentCore SDK monorepo. It is orga
 ├── python-sdk/         # Python SDK (uv) — see python-sdk/AGENTS.md
 ├── ts-sdk/             # TypeScript SDK (npm) — see ts-sdk/AGENTS.md
 ├── rust-sdk/           # Rust SDK (cargo) — see rust-sdk/AGENTS.md
+├── spec/               # Shared behaviour specs, one folder per feature area (spec/<area>/)
+├── conformance/        # Shared tests generated from the specs, and a runner per SDK
 └── .github/workflows/  # CI (ci.yml is the merge gate)
 ```
 
@@ -41,6 +43,20 @@ The SDKs aim for parity in _concepts, names and behaviour_, not identical code.
 - **A change to shared behaviour covers every SDK that has the feature,** in the same PR where practical. If it can't,
   open an issue for each SDK left behind and link it from the PR.
 
+### Features with a spec
+
+Some feature areas have a spec in `spec/<area>/` (Markdown rules with decision ids `V-xx`, plus `data.json`) and shared
+tests in `conformance/<area>/`. For those:
+
+- **The spec is the source of truth, not the Python code.** Implement from the spec. Python differs from the spec in
+  places; `conformance/README.md` lists them. Don't copy those differences, and don't port Python's tests as the
+  reference.
+- **Don't edit `spec/` or `conformance/` in an implementation PR.** That includes the test runners and fakes. If a rule
+  looks wrong, two rules conflict, or a test seems impossible to pass, stop and comment on the issue, citing the
+  decision id. Spec changes go in their own PR.
+- **Report the shared tests in every PR.** Run the SDK's runner and `conformance/<area>/check.py --lang <sdk>` (see
+  `conformance/README.md`), and paste the summary line, with the ids of any tests still failing.
+
 ## Testing
 
 Follow the SDK's own testing guide. Run its checks from inside its folder before every commit:
@@ -51,7 +67,10 @@ Follow the SDK's own testing guide. Run its checks from inside its folder before
 | TypeScript | `npm ci`, then `npm run lint`, `npm run type-check:all`, `npm test` |
 | Rust | `just build test check` |
 
-Don't open a PR with known lint, type or test failures.
+For a feature with a spec, also run its shared tests (see [Features with a spec](#features-with-a-spec)).
+
+Don't open a PR with known lint, type or test failures. Shared tests for parts of a feature that a later issue covers
+may still fail; list them in the PR.
 
 ## Creating PRs
 
