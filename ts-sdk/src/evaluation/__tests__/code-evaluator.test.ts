@@ -20,5 +20,9 @@ describe('code-evaluator entry point', () => {
     const codeEvaluator = await import('../code-evaluator/index.js')
 
     expect(new codeEvaluator.EvaluationError('InvalidEvent', 'bad event').kind).toBe('InvalidEvent')
+    const handler = codeEvaluator.codeEvaluatorHandler(() => ({ label: 'Pass' }))
+    expect(await handler({ evaluationLevel: 'SESSION', evaluationInput: { sessionSpans: [] } }, {})).toStrictEqual({
+      label: 'Pass',
+    })
   })
 })
