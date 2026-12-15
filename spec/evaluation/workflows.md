@@ -1,6 +1,6 @@
 # Workflows
 
-Behaviour over time, written against the dependency interfaces in [types.md](types.md#3-dependencies). "Call `Op`" means `AwsCaller.call` on the service the operation belongs to; "sleep" and "now" mean `Clock.sleep` and `Clock.monotonic`; the wall clock is `Clock.now()` and is read only where a rule says so. Calls happen one at a time and in the order given, unless a rule allows concurrency. A service error that the rule doesn't handle propagates as `ServiceError`; errors that aren't `ServiceError` always propagate (V-64).
+Behaviour over time, written against the dependency interfaces in [types.md](types.md#3-dependencies). "Call `Op`" means `AwsCaller.call` on the service the operation belongs to; "sleep" means `Clock.sleep` and `monotonic()` means `Clock.monotonic()`; the wall clock is `Clock.now()` and is read only where a rule says so. Calls happen one at a time and in the order given, unless a rule allows concurrency. A service error that the rule doesn't handle propagates as `ServiceError`; errors that aren't `ServiceError` always propagate (V-64).
 
 ## 1. `EvaluationClient.run`
 
@@ -20,13 +20,13 @@ Behaviour over time, written against the dependency interfaces in [types.md](typ
 ### V-25: No spans, no calls
 
 **Status:** accepted
-**Rule:** If no spans are collected, `run` returns an empty list without looking up levels or calling `Evaluate`. In the on-demand runner, a scenario with no spans is `COMPLETED` with empty `evaluatorResults`.
+**Rule:** If no spans are collected, `run` returns an empty list without looking up levels or calling `Evaluate`. In the on-demand runner, a scenario with no spans is `COMPLETED` with empty `evaluatorResults`, without level lookups or `Evaluate` calls.
 **Tests:** C04, R09
 
 ### V-12: Level lookup
 
 **Status:** accepted
-**Rule:** An evaluator's level is `GetEvaluator(evaluatorId).level`, looked up once per client or runner and then reused. A failed lookup isn't remembered, so a later call looks it up again. Concurrent scenarios may look up the same evaluator more than once.
+**Rule:** An evaluator's level is `GetEvaluator(evaluatorId).level`, looked up once per client or runner instance and then reused, across `run` calls and `getEvaluatorLevel`. Only levels in `constants.levels` are remembered; a failed lookup or an unknown level isn't, so a later call looks it up again. Concurrent scenarios may look up the same evaluator more than once.
 **Tests:** C10, R13
 
 ### V-11: Level lookup failures
@@ -39,10 +39,8 @@ Behaviour over time, written against the dependency interfaces in [types.md](typ
 ### V-15: Evaluate failures
 
 **Status:** accepted
-**Rule:** `run` stops at the first failed `Evaluate` call and raises its `ServiceError`. The on-demand runner instead records `{errorCode: constants.runnerSdkErrorCode, errorMessage: <language-defined>}` in place of that request's results and carries on with the next request.
+**Rule:** `run` stops at the first failed `Evaluate` call and raises its `ServiceError`. The on-demand runner instead records `{errorCode: constants.runnerSdkErrorCode, errorMessage: <language-defined>}` in place of that request's results and carries on with the next request. An `InvalidLevel` (V-13) stops `run` the same way, after the calls already made for earlier evaluators; in the on-demand runner it marks the scenario `FAILED`.
 **Tests:** C17, C24, C25, R03, R08
-
-An `InvalidLevel` (V-13) stops `run` the same way, after the calls already made for earlier evaluators; in the on-demand runner it marks the scenario `FAILED`.
 
 ## 2. Span collection
 
@@ -70,7 +68,7 @@ An `InvalidLevel` (V-13) stops `run` the same way, after the calls already made 
 ### V-38: Waiting for spans to arrive
 
 **Status:** accepted
-**Rule:** Record `start = now`. Repeat: query both log groups (V-35); if there are any spans, return them; if `now + pollIntervalSeconds > start + maxWaitSeconds`, return no spans; otherwise sleep `pollIntervalSeconds`.
+**Rule:** Record `start = monotonic()`. Repeat: query both log groups (V-35); if there are any spans, return them; if `monotonic() + pollIntervalSeconds > start + maxWaitSeconds`, return no spans; otherwise sleep `pollIntervalSeconds`.
 **Tests:** C01, K06, K07
 
 ### V-39: Escaping the session id
@@ -88,10 +86,10 @@ Each entry in `data.json` at `waiters` is a method on the client named by `clien
 
 **Status:** accepted
 **Rule:**
-1. Call `start` with the caller's parameters and read `id` from the response.
-2. Record `t0 = now`. Call `poll` with `{<id>: value}` only.
+1. Call `start` with the caller's parameters and read `id` from the response (every start operation returns it; a response without it is `InvalidResponse`, with no poll).
+2. Record `t0 = monotonic()`. Call `poll` with `{<id>: value}` only.
 3. If the status is in `success`: return the poll response, or, when the waiter has `then`, make that call (`$id` is the id, `$start.x` is member `x` of the start response) and return its response. If it is in `failure`, raise `Failed` with `status`, and with `reason` = the value of `errorField` when the waiter has one and the response has it (unchanged, any JSON type).
-4. If `now − t0 ≥ maxWait`, raise `Timeout` with `waiterMessages.timeout`: `statuses` is the `success` list in data-file order joined by `waiterMessages.statusJoin`, `maxWait` written as JSON text (`30`, `2.5`).
+4. If `monotonic() − t0 ≥ maxWait`, raise `Timeout` with `waiterMessages.timeout`: `statuses` is the `success` list in data-file order joined by `waiterMessages.statusJoin`, `maxWait` written as JSON text (`30`, `2.5`).
 5. Sleep `pollInterval` and go to the poll in step 2 (without resetting `t0`).
 Only the batch evaluation and recommendation waiters treat `DELETING` as a failure: those operations run once and are deleted by the caller, so `DELETING` means the run will never finish. Evaluators, online evaluation configs and datasets are long-lived resources whose waiters list only the service's `*_FAILED` statuses (and `ERROR`).
 **Tests:** W01, W02, W03, W04, W05, W06, W10, W14, W15, W20, W21, W22, W23, W24
@@ -111,7 +109,7 @@ Only the batch evaluation and recommendation waiters treat `DELETING` as a failu
 ### V-44: Dataset version waiters
 
 **Status:** accepted
-**Rule:** `deleteDatasetAndWait` with a `datasetVersion` deletes only that version, so it uses the statuses in its `whenParam` entry instead: poll `GetDataset` with `datasetId` only, wait for `ACTIVE` (failing on `UPDATE_FAILED`) and return the poll response. `createDatasetVersionAndWait` polls `GetDataset` with `datasetId` only until `ACTIVE`, then makes its `then` call (`GetDataset` with `datasetId` and the start response's `datasetVersion`) and returns that response.
+**Rule:** `deleteDatasetAndWait` with a `datasetVersion` deletes only that version, so it behaves as an ordinary waiter with the statuses in its `whenParam` entry: poll `GetDataset` with `datasetId` only, wait for `ACTIVE` (failing on `UPDATE_FAILED`) and return the poll response. `deleted` doesn't apply (`ResourceNotFoundException` propagates as `ServiceError`), and a timeout uses `waiterMessages.timeout`. `createDatasetVersionAndWait` polls `GetDataset` with `datasetId` only until `ACTIVE`, then makes its `then` call (`GetDataset` with `datasetId` and the start response's `datasetVersion`) and returns that response.
 **Tests:** W16, W17, W18
 
 ### V-22: Wait settings
@@ -125,12 +123,12 @@ Only the batch evaluation and recommendation waiters treat `DELETING` as a failu
 ### V-43: DatasetManagementServiceProvider
 
 **Status:** accepted
-**Rule:** `DatasetManagementServiceProvider(datasetId, versionId?).getDataset()` calls `GetDataset` with `datasetId`, plus `datasetVersion` when a version is given (without one, the service returns the draft). It fetches the response's `downloadUrl` with `HttpGetter` and parses the body as JSON Lines (V-40 to V-42). A response without `downloadUrl` is `InvalidDataset`, with nothing fetched; a failed fetch is `DownloadFailed`.
+**Rule:** `DatasetManagementServiceProvider(datasetId, versionId?).getDataset()` calls `GetDataset` with `datasetId`, plus `datasetVersion` when a version is given (without one, the service returns the draft). It fetches the response's `downloadUrl` with `HttpGetter` and parses the body as UTF-8 JSON Lines (V-40 to V-42). A response without `downloadUrl` is `InvalidDataset`, with nothing fetched; any error from `HttpGetter.get` is `DownloadFailed`.
 **Tests:** D11, D12, D13, D14
 
 ## 5. Scenario execution
 
-`runScenario(scenario, invoker) → ScenarioRun` runs one scenario. Both runners use it. Simulated scenarios run only in Python (section 8, V-68).
+`PredefinedScenarioExecutor(invoker).runScenario(scenario) → ScenarioRun` runs one scenario. Both runners use it. Simulated scenarios run only in Python (section 8, V-68).
 
 ### V-46: Session ids
 
@@ -149,7 +147,7 @@ Only the batch evaluation and recommendation waiters treat `DELETING` as a failu
 **Status:** accepted
 **Rule:** Simulation is Python only. TypeScript and Rust parse simulated scenarios (core 3) but don't run them: `runScenario` on one, or either runner given a dataset that contains one, is `Unsupported`, before any agent or service call. Runners check their configuration (V-61, V-69) first, then this.
 **Why:** The simulated actor depends on an LLM agent framework and a Jinja2 prompt; it is supported only in Python.
-**Tests:** B28, R10, S19
+**Tests:** B30, R10, S19
 
 ## 6. On-demand dataset runner
 
@@ -157,14 +155,14 @@ Only the batch evaluation and recommendation waiters treat `DELETING` as a failu
 
 1. Run every scenario (section 5), up to `config.maxConcurrentScenarios` at a time.
 2. Wait for spans (V-63).
-3. For each `COMPLETED` scenario, up to `maxConcurrentScenarios` at a time: collect its spans with `spanCollector` for its session id, `startTime` and `endTime`; for each evaluator in order, look up its level (V-12), plan its requests (core 2, with turn expected responses as in V-14) and call `Evaluate` for each (V-15). An error that marks the scenario `FAILED` (V-11, V-13) discards results already gathered for it.
+3. For each `COMPLETED` scenario, up to `maxConcurrentScenarios` at a time: collect its spans with `spanCollector` for its session id, `startTime` and `endTime` (an error from a caller-supplied collector marks the scenario `FAILED` with its text); for each evaluator in order, look up its level (V-12), plan its requests (core 2, with `referenceInputs = {assertions, expectedTrajectory}` from the scenario and `turnExpectedResponses` from its turns, V-14) and call `Evaluate` for each (V-15). An error that marks the scenario `FAILED` (V-11, V-13) discards results already gathered for it.
 4. Return one `ScenarioResult` per scenario, in dataset order (V-70).
 
 ### V-69: On-demand run configuration
 
 **Status:** accepted
 **Rule:** These are `InvalidConfig`, before any agent or service call: no evaluator ids; `maxConcurrentScenarios` that isn't an integer of at least 1; a negative or non-finite `evaluationDelaySeconds`.
-**Tests:** R14
+**Tests:** R14, R16
 
 ### V-70: Grouping results
 
@@ -191,8 +189,8 @@ Only the batch evaluation and recommendation waiters treat `DELETING` as a failu
 ### V-61: Batch configuration
 
 **Status:** accepted
-**Rule:** These are `InvalidConfig`, before any agent or service call: an empty dataset; `pollingTimeoutSeconds` not greater than `pollingIntervalSeconds`; `maxConcurrentScenarios` below 1; no evaluator ids; CloudWatch `serviceNames` or `logGroupNames` outside the limits in `batchRunner.cloudWatchSource`; a negative `ingestionDelaySeconds`; an empty `onlineEvaluationConfigArn`. The 1 to 5 log-group limit is stricter than the service (0 to 10) on purpose. The service's own limits (at most 10 evaluators, at most 500 sessions) aren't checked by the SDK; the service rejects the request.
-**Tests:** B16, B17, B18, B19, B20, B21, B26
+**Rule:** These are `InvalidConfig`, before any agent or service call: an empty dataset; `pollingIntervalSeconds` or `pollingTimeoutSeconds` not a finite number of at least 1; `pollingTimeoutSeconds` not greater than `pollingIntervalSeconds`; `maxConcurrentScenarios` that isn't an integer of at least 1; no evaluator ids; CloudWatch `serviceNames` or `logGroupNames` outside the limits in `batchRunner.cloudWatchSource`; a negative `ingestionDelaySeconds`; an empty `onlineEvaluationConfigArn`. The 1 to 5 log-group limit is stricter than the service (0 to 10) on purpose. The service's own limits (at most 10 evaluators, at most 500 sessions, ground-truth prompts of at most 4000 characters) aren't checked by the SDK; the service rejects the request.
+**Tests:** B16, B17, B18, B19, B20, B21, B26, B28
 
 ### V-53: Flow
 
@@ -213,14 +211,14 @@ Only the batch evaluation and recommendation waiters treat `DELETING` as a failu
 ### V-59: Polling the batch evaluation
 
 **Status:** accepted
-**Rule:** Record `t0 = now` after `StartBatchEvaluation`. Before each `GetBatchEvaluation` call, if `now − t0 > pollingTimeoutSeconds`, raise `Timeout` with `batchRunner.timeoutMessage`. After each call: a status in `batchRunner.terminalStatuses` (including `FAILED`, `STOPPED` and `DELETING`) ends polling and returns the result (V-60); a status in `runningStatuses` sleeps `pollingIntervalSeconds` and polls again; any other status, or none, is `UnknownStatus`.
+**Rule:** Record `t0 = monotonic()` after `StartBatchEvaluation`. Before each `GetBatchEvaluation` call, if `monotonic() − t0 > pollingTimeoutSeconds`, raise `Timeout` with `batchRunner.timeoutMessage` (`timeout` written as JSON text). Unlike waiters (V-16: `≥`, checked after a poll), the batch runner checks with `>` before a poll, so a poll at exactly the timeout still happens; this is deliberate. After each call: a status in `batchRunner.terminalStatuses` (including `FAILED`, `STOPPED` and `DELETING`) ends polling and returns the result (V-60); a status in `runningStatuses` sleeps `pollingIntervalSeconds` and polls again; any other status, or none, is `UnknownStatus`.
 **Why:** Unlike `startBatchEvaluationAndWait` (V-16), a failed batch is returned rather than raised, so `agentInvocationFailures` and `errorDetails` stay visible together.
 **Tests:** B09, B10, B11, B12, B13, B14
 
 ### V-62: Per-turn evaluation events
 
 **Status:** accepted
-**Rule:** `fetchEvaluationEvents(result)` calls `GetLogEvents` (`logs` service) on `result.outputDataConfig`'s log group and stream, first with `startFromHead: true` and no token, then with only `nextToken` = the previous response's `nextForwardToken`, until a response's `nextForwardToken` is missing or equals the token just sent. Each event's `message` is parsed as JSON (u64 exact); events whose message isn't a JSON object are skipped. No `outputDataConfig` is `InvalidArgument`; `ResourceNotFoundException` is `NotFound`.
+**Rule:** `fetchEvaluationEvents(result)` calls `GetLogEvents` (`logs` service) on `result.outputDataConfig`'s log group and stream, always with `logGroupName`, `logStreamName` and `startFromHead: true` (the logs API requires `startFromHead: true` when paging forward with `nextForwardToken`), first without a token, then with `nextToken` = the previous response's `nextForwardToken`, until a response's `nextForwardToken` is missing or equals the token just sent. Each event's `message` is parsed as JSON (u64 exact); events whose message isn't a JSON object are skipped. No `outputDataConfig` is `InvalidArgument`; `ResourceNotFoundException` is `NotFound`.
 **Tests:** B22, B23, B24
 
 ## 8. Simulation (Python only)

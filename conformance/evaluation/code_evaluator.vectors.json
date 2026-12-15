@@ -151,7 +151,7 @@
     "V-19",
     "V-20"
    ],
-   "why": "reference inputs: camelCase aliases parsed, unknown keys preserved",
+   "why": "reference inputs: camelCase keys parsed, assertions kept, unknown keys preserved",
    "event": {
     "evaluationLevel": "SESSION",
     "evaluationInput": {
@@ -450,6 +450,70 @@
     },
     "response": {
      "value": 1.0,
+     "label": "Pass"
+    }
+   }
+  },
+  {
+   "id": "E12",
+   "decisions": [
+    "V-19",
+    "V-20"
+   ],
+   "why": "snake_case reference keys are aliases: renamed to camelCase, not kept twice",
+   "event": {
+    "evaluationLevel": "SESSION",
+    "evaluationInput": {
+     "sessionSpans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ]
+    },
+    "evaluationReferenceInputs": [
+     {
+      "context": {
+       "spanContext": {
+        "sessionId": "s"
+       }
+      },
+      "expected_response": {
+       "text": "Sunny"
+      }
+     }
+    ]
+   },
+   "returns": {
+    "output": {
+     "label": "Pass"
+    }
+   },
+   "expect": {
+    "input": {
+     "evaluationLevel": "SESSION",
+     "sessionSpans": [
+      {
+       "traceId": "00000000000000000000000000000001",
+       "spanId": "s1"
+      }
+     ],
+     "schemaVersion": "1.0",
+     "referenceInputs": [
+      {
+       "context": {
+        "spanContext": {
+         "sessionId": "s"
+        }
+       },
+       "expectedResponse": {
+        "text": "Sunny"
+       },
+       "assertions": []
+      }
+     ]
+    },
+    "response": {
      "label": "Pass"
     }
    }

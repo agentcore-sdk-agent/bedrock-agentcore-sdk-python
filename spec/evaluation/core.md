@@ -41,8 +41,8 @@ Pure functions: the same input always gives the same output, with no clock, call
 - `gen_ai.choice` with non-empty `message` → output message `{"role": "assistant", "content": {"message": <message>, "finish_reason": <finish_reason>}}`, leaving out `finish_reason` when it is empty or missing;
 - other events and empty values add nothing;
 
-there is at least one user input message and at least one output message. The body is `{"output": {"messages": [...]}, "input": {"messages": [...]}}`. Content strings are copied as they are and never parsed.
-**Tests:** A01, A02, A10, A12, A13
+there is at least one user input message and at least one output message from a `gen_ai.choice` event (tool results, V-06, don't count). In this section a *non-empty* value is a string of at least one character; anything else (missing, `null`, a number, a list, `""`) is empty. The body is `{"output": {"messages": [...]}, "input": {"messages": [...]}}`. Content strings are copied as they are and never parsed.
+**Tests:** A01, A02, A10, A12, A13, A28
 
 ### V-06: Tool results on conversation records
 
@@ -65,9 +65,9 @@ The record is produced when `input` and `output` are both non-empty. Body: `{"ou
 ### V-08: Fixed values in log records
 
 **Status:** question
-**Rule:** Conversation and tool records have the fields in `adot.logRecordFields`: `timeUnixNano` = span end, `observedTimeUnixNano` = span end + `adot.observedTimeOffsetNs`, `severityNumber` = `adot.logSeverityNumber`, `severityText` = `""`, `flags` = `adot.logFlags`, `scope` = `{name}` (no version), `attributes` = `{"event.name": <scope name>}`. A span's documents are ordered span document, conversation record, tool record.
+**Rule:** Conversation and tool records have the fields in `adot.logRecordFields`, with `traceId` and `spanId` as in V-03 and `resource` as in the span document: `timeUnixNano` = span end, `observedTimeUnixNano` = span end + `adot.observedTimeOffsetNs`, `severityNumber` = `adot.logSeverityNumber`, `severityText` = `""`, `flags` = `adot.logFlags`, `scope` = `{name}` (no version), `attributes` = `{"event.name": <scope name>}`. A span's documents are ordered span document, conversation record, tool record.
 **Question:** `event.name` set to the scope name looks unintended. Confirm with the service team.
-**Tests:** A01, A06, A25
+**Tests:** A01, A06, A25, A28
 
 ### V-32: Values pass through unchanged
 
@@ -83,7 +83,7 @@ The record is produced when `input` and `output` are both non-empty. Body: `{"ou
 
 ## 2. Request planning
 
-`planEvaluation(evaluators: {evaluatorId, level}[], spans, sessionId, traceId?, referenceInputs?) → EvaluateRequest[]` builds the `Evaluate` requests for one session. `isToolSpan(span)`, `toolSpanIds(spans, traceId?)` and `traceIds(spans)` are exported helpers.
+`planEvaluation(evaluators: {evaluatorId, level}[], spans, sessionId, traceId?, referenceInputs?, turnExpectedResponses?: (string | undefined)[]) → EvaluateRequest[]` builds the `Evaluate` requests for one session. `isToolSpan(span)`, `toolSpanIds(spans, traceId?)` and `traceIds(spans)` are exported helpers.
 
 ### V-09: One planner
 
@@ -111,7 +111,7 @@ Targets are split into consecutive requests of at most `constants.maxTargetIdsPe
 ### V-27: Tool spans, and evaluators with nothing to evaluate
 
 **Status:** accepted
-**Rule:** A span is a tool span if its `attributes` contain any of the key–value pairs in `constants.toolSpanMarkers`. A `TOOL_CALL` evaluator with no tool spans, or a `TRACE` evaluator with no trace ids, gets no requests.
+**Rule:** A span is a tool span if its `attributes` contain any of the key–value pairs in `constants.toolSpanMarkers`. A `TOOL_CALL` evaluator with no tool spans, or a `TRACE` evaluator with no trace ids and no `traceId` argument (V-26), gets no requests.
 **Tests:** C07, C09, R05
 
 ### V-13: Levels
@@ -124,10 +124,10 @@ Targets are split into consecutive requests of at most `constants.maxTargetIdsPe
 
 **Status:** accepted
 **Rule:** Reference inputs become `evaluationReferenceInputs` entries, each with `context: {spanContext: {sessionId, traceId?}}`, in this order:
-1. If `assertions` or `expectedTrajectory` is non-empty: one entry without `traceId`, with `assertions: [{text}]` and `expectedTrajectory: {toolNames}` for each non-empty one. An empty list counts as unset here, because the service requires at least one item (V-56 differs on purpose).
+1. If `assertions` or `expectedTrajectory` is non-empty: one entry without `traceId`, with `assertions: [{text}]` and `expectedTrajectory: {toolNames}` for each non-empty one. An empty `assertions` list counts as unset because the service requires at least one assertion; an empty `expectedTrajectory` also counts as unset here (V-56 sends it, on purpose). Empty strings are left out: an empty assertion is dropped, and an empty `expectedResponse` adds no entry.
 2. `expectedResponse` as a string: one entry `expectedResponse: {text}` for `traceId` if given, otherwise for the last trace id (V-10 order). With neither, no entry.
 3. `expectedResponse` as a map: one entry per pair, in map order.
-4. In the on-demand runner, the *i*-th turn's `expectedResponse` → an entry for the *i*-th trace id (V-10 order). A turn without one adds nothing (later turns keep their own index), and turns beyond the number of traces add nothing.
+4. `turnExpectedResponses` (passed by the on-demand runner): the *i*-th turn's `expectedResponse` → an entry for the *i*-th trace id (V-10 order). A turn without one adds nothing (later turns keep their own index), and turns beyond the number of traces add nothing.
 
 The same entries go on every request for the session. With no entries the key is left out.
 **Tests:** C11, C12, C13, C14, C26, R01, R12
@@ -151,13 +151,13 @@ Dataset files and dataset-service downloads have the same format, with snake_cas
 ### V-41: Scenario kinds
 
 **Status:** accepted
-**Rule:** A scenario's kind comes from its fields: `actor_profile` → simulated; `turns` → predefined; only `input` → predefined with one turn `{input}`. Both `turns` and `actor_profile`, or none of `turns`, `actor_profile` and `input`, is `InvalidDataset`. Fields not in `datasets.scenarioFields` are ignored. `actor_profile` must have `traits` (a map, default `{}`), `context` and `goal` (strings).
+**Rule:** `null` and a missing field mean the same (README). A scenario's kind comes from its fields: `actor_profile` → simulated; `turns` → predefined; only `input` → predefined with one turn `{input}`. Both `turns` and `actor_profile`, or none of `turns`, `actor_profile` and `input`, is `InvalidDataset`. Fields not in `datasets.scenarioFields` for the scenario's kind are ignored without being checked. `actor_profile` must have `traits` (a map, default `{}`), `context` and `goal` (strings).
 **Tests:** D01, D03, D04, D05
 
 ### V-42: Dataset validation
 
 **Status:** accepted
-**Rule:** These are `InvalidDataset`: text that isn't valid JSON; no `scenarios` key, `scenarios` that isn't a list, or no scenarios; a scenario or JSON Lines line that isn't an object; a scenario without a non-empty string `scenario_id`; duplicate `scenario_id`s; `turns` that is empty, `null` or not a list; a turn that isn't an object or has no `input`; an `input` that is neither a string nor an object; `expected_response` that isn't a string; `assertions` or `expected_trajectory` that isn't a list of strings; `metadata` that isn't an object; `max_turns` that isn't an integer (booleans aren't integers) or is below 1; an `actor_profile` that isn't an object, or whose `context` or `goal` isn't a string or whose `traits` isn't an object. A scenario with both `turns` and `input` uses `turns` and ignores `input`.
+**Rule:** These are `InvalidDataset`: text that isn't valid JSON; no `scenarios` key, `scenarios` that isn't a list, or no scenarios; a scenario or JSON Lines line that isn't an object; a scenario without a non-empty string `scenario_id`; duplicate `scenario_id`s; `turns` that is empty or not a list; a turn that isn't an object or has no `input`; an `input` that is neither a string nor an object; `expected_response` that isn't a non-empty string; `assertions` or `expected_trajectory` that isn't a list of non-empty strings; a `scenario_description` that isn't a string; `metadata` that isn't an object; `max_turns` that isn't an integer (booleans aren't integers) or is below 1; an `actor_profile` that isn't an object, or whose `context` or `goal` isn't a string or whose `traits` isn't an object. A scenario with both `turns` and `input` uses `turns` and ignores `input`. These checks apply only to the fields of the scenario's kind.
 **Tests:** D06, D07, D08, D09, D10, D15, D16, D17, D18
 
 ## 4. Code evaluators
@@ -167,21 +167,21 @@ A code evaluator is the caller's function `(EvaluatorInput, context) → Evaluat
 ### V-19: The Lambda event
 
 **Status:** question
-**Rule:** The event must have `evaluationLevel` and `evaluationInput.sessionSpans`, otherwise `InvalidEvent`. `targetTraceId` is the first of `evaluationTarget.traceIds` and `targetSpanId` the first of `evaluationTarget.spanIds`. `schemaVersion` defaults to `codeEvaluator.defaultSchemaVersion`. Each `evaluationReferenceInputs` entry becomes a `ReferenceInput` with `assertions` defaulting to `[]` and other keys kept; the snake_case keys in `codeEvaluator.referenceAliases` are accepted as aliases for their camelCase names. `null` for `evaluationTarget` or `evaluationReferenceInputs` means none.
+**Rule:** The event must have `evaluationLevel` and `evaluationInput.sessionSpans`, otherwise `InvalidEvent`. `targetTraceId` is the first of `evaluationTarget.traceIds` and `targetSpanId` the first of `evaluationTarget.spanIds`. `schemaVersion` defaults to `codeEvaluator.defaultSchemaVersion`. Each `evaluationReferenceInputs` entry becomes a `ReferenceInput` with `assertions` defaulting to `[]` and other keys kept; the snake_case keys in `codeEvaluator.referenceAliases` are aliases: they are renamed to their camelCase names (not kept twice), and if both are present the camelCase key wins. `null` for `evaluationTarget` or `evaluationReferenceInputs` means none.
 **Question:** Only the first target is exposed, so an event with several targets loses the rest. Confirm with the service team whether events can have several.
-**Tests:** E01, E02, E03, E04, E05, E06, E07
+**Tests:** E01, E02, E03, E04, E05, E06, E07, E12
 
 ### V-21: The evaluator's output
 
 **Status:** accepted
-**Rule:** An output needs a non-empty `label` unless a non-empty `errorCode` is set; otherwise it is `InvalidOutput`. A return value that isn't an output (in Python, anything but an `EvaluatorOutput`; in TypeScript, anything but a non-null object) is also `InvalidOutput`. Keys other than `codeEvaluator.outputFields` are dropped.
+**Rule:** An output needs a non-empty `label` unless a non-empty `errorCode` is set; otherwise it is `InvalidOutput`. A return value that isn't an output (in Python, anything but an `EvaluatorOutput`; in TypeScript, anything but a plain object: not `null`, an array or a class instance) is also `InvalidOutput`. Keys other than `codeEvaluator.outputFields` are dropped.
 **Tests:** E08, E09, E10
 
 ### V-20: The Lambda response
 
 **Status:** accepted
 **Rule:** The response is the output's set fields only; unset fields are left out, never `null`.
-**Tests:** E01, E02, E03, E04, E05, E09, E11
+**Tests:** E01, E02, E03, E04, E05, E09, E11, E12
 
 ## 5. Batch requests and results
 
@@ -202,8 +202,8 @@ A code evaluator is the caller's function `(EvaluatorInput, context) → Evaluat
 ### V-56: Ground truth
 
 **Status:** accepted
-**Rule:** A scenario's inline ground truth has `assertions: [{text}]` when it has assertions, and for predefined scenarios `expectedTrajectory: {toolNames}` when set (even if empty) and `turns: [{input: {prompt}, expectedResponse?: {text}}]`, where `prompt` is the turn's input if it is a string and its JSON text (V-57) otherwise. A scenario with none of these has no `groundTruth`. Unlike V-14, an empty `expectedTrajectory` is sent, because the service allows an empty `toolNames`.
-**Tests:** B01, B02, B27
+**Rule:** A scenario's inline ground truth has `assertions: [{text}]` when it has at least one assertion, and for predefined scenarios `expectedTrajectory: {toolNames}` when set (even if empty) and `turns: [{input: {prompt}, expectedResponse?: {text}}]`, where `prompt` is the turn's input if it is a string and its JSON text (V-57) otherwise. A scenario with none of these has no `groundTruth`. Unlike V-14, an empty `expectedTrajectory` is sent, because the service allows an empty `toolNames`.
+**Tests:** B01, B02, B29
 
 ### V-57: JSON text
 
@@ -215,8 +215,8 @@ A code evaluator is the caller's function `(EvaluatorInput, context) → Evaluat
 ### V-60: The batch result
 
 **Status:** accepted
-**Rule:** `BatchEvaluationResult` has `batchEvaluationId` and `batchEvaluationArn` from the start response; `batchEvaluationName`, `status`, `createdAt`, `updatedAt?`, `description?`, `errorDetails?`, `kmsKeyArn?`, `evaluationResults?` and `insightResults?` from the last poll response; `outputDataConfig?` = `{logGroupName, logStreamName}` from the poll's `outputConfig.cloudWatchConfig`, only when both are present; and `agentInvocationFailures`. `evaluationResults` and `insightResults` are kept exactly as the service returns them, unknown keys included; other response members aren't included. Field types are in types.md. A start response without `batchEvaluationId` or `batchEvaluationArn` is `InvalidResponse` before any poll; a final poll response without `batchEvaluationName` or `createdAt` is `InvalidResponse`.
-**Tests:** B15, B25
+**Rule:** `BatchEvaluationResult` has `batchEvaluationId` and `batchEvaluationArn` from the start response; `batchEvaluationName`, `status`, `createdAt`, `updatedAt?`, `description?`, `errorDetails?`, `kmsKeyArn?`, `evaluationResults?` and `insightResults?` from the last poll response; `outputDataConfig?` = `{logGroupName, logStreamName}` from the poll's `outputConfig.cloudWatchConfig`, only when both are present; and `agentInvocationFailures`. `evaluationResults` and `insightResults` are kept as `AwsCaller` returns them; other response members aren't included. Field types are in types.md. A start response without `batchEvaluationId` or `batchEvaluationArn` is `InvalidResponse` before any poll; a final poll response without `batchEvaluationName` or `createdAt` is `InvalidResponse`.
+**Tests:** B15, B25, B27
 
 ## 6. Text for the simulated actor (Python only)
 

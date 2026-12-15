@@ -8,35 +8,39 @@
     "V-14"
    ],
    "why": "two scenarios, SESSION + TRACE; turn i expectedResponse -> trace i",
-   "dataset": [
-    {
-     "scenarioId": "weather",
-     "turns": [
-      {
-       "input": "hi",
-       "expectedResponse": "hello"
-      },
-      {
-       "input": "weather?",
-       "expectedResponse": "sunny"
-      }
-     ],
-     "assertions": [
-      "polite"
-     ],
-     "expectedTrajectory": [
-      "get_weather"
-     ]
-    },
-    {
-     "scenarioId": "greet",
-     "turns": [
-      {
-       "input": "hey"
-      }
-     ]
-    }
-   ],
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "weather",
+      "turns": [
+       {
+        "input": "hi",
+        "expectedResponse": "hello"
+       },
+       {
+        "input": "weather?",
+        "expectedResponse": "sunny"
+       }
+      ],
+      "assertions": [
+       "polite"
+      ],
+      "expectedTrajectory": [
+       "get_weather"
+      ]
+     },
+     {
+      "type": "predefined",
+      "scenarioId": "greet",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
    "evaluatorIds": [
     "Builtin.Helpfulness",
     "Builtin.Correctness"
@@ -330,30 +334,34 @@
     "V-30"
    ],
    "why": "invoker raises on a turn -> that scenario FAILED with the error text; others still evaluated",
-   "dataset": [
-    {
-     "scenarioId": "bad",
-     "turns": [
-      {
-       "input": "ok"
-      },
-      {
-       "input": "FAIL"
-      },
-      {
-       "input": "never"
-      }
-     ]
-    },
-    {
-     "scenarioId": "greet",
-     "turns": [
-      {
-       "input": "hey"
-      }
-     ]
-    }
-   ],
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "bad",
+      "turns": [
+       {
+        "input": "ok"
+       },
+       {
+        "input": "FAIL"
+       },
+       {
+        "input": "never"
+       }
+      ]
+     },
+     {
+      "type": "predefined",
+      "scenarioId": "greet",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
    "evaluatorIds": [
     "Builtin.Helpfulness"
    ],
@@ -450,16 +458,19 @@
     "V-15"
    ],
    "why": "Evaluate error is recorded as an SDKError result, not raised",
-   "dataset": [
-    {
-     "scenarioId": "greet",
-     "turns": [
-      {
-       "input": "hey"
-      }
-     ]
-    }
-   ],
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "greet",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
    "evaluatorIds": [
     "Builtin.Helpfulness",
     "Builtin.Correctness"
@@ -555,16 +566,19 @@
     "V-11"
    ],
    "why": "level lookup failure -> scenario FAILED",
-   "dataset": [
-    {
-     "scenarioId": "greet",
-     "turns": [
-      {
-       "input": "hey"
-      }
-     ]
-    }
-   ],
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "greet",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
    "evaluatorIds": [
     "custom-1"
    ],
@@ -616,16 +630,19 @@
     "V-27"
    ],
    "why": "TOOL_CALL evaluator with no tool spans is absent from results",
-   "dataset": [
-    {
-     "scenarioId": "greet",
-     "turns": [
-      {
-       "input": "hey"
-      }
-     ]
-    }
-   ],
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "greet",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
    "evaluatorIds": [
     "Builtin.ToolSelection"
    ],
@@ -666,24 +683,28 @@
     "V-63"
    ],
    "why": "the evaluation delay is waited once, after invocation and before span collection",
-   "dataset": [
-    {
-     "scenarioId": "a",
-     "turns": [
-      {
-       "input": "x"
-      }
-     ]
-    },
-    {
-     "scenarioId": "b",
-     "turns": [
-      {
-       "input": "y"
-      }
-     ]
-    }
-   ],
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "a",
+      "turns": [
+       {
+        "input": "x"
+       }
+      ]
+     },
+     {
+      "type": "predefined",
+      "scenarioId": "b",
+      "turns": [
+       {
+        "input": "y"
+       }
+      ]
+     }
+    ]
+   },
    "evaluatorIds": [
     "Builtin.Helpfulness"
    ],
@@ -754,16 +775,19 @@
     "V-63"
    ],
    "why": "no delay when every scenario failed",
-   "dataset": [
-    {
-     "scenarioId": "bad",
-     "turns": [
-      {
-       "input": "FAIL"
-      }
-     ]
-    }
-   ],
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "bad",
+      "turns": [
+       {
+        "input": "FAIL"
+       }
+      ]
+     }
+    ]
+   },
    "evaluatorIds": [
     "Builtin.Helpfulness"
    ],
@@ -800,16 +824,19 @@
     "V-15"
    ],
    "why": "Evaluate errors are recorded per request: the failed batch becomes an SDKError result, the next batch still runs",
-   "dataset": [
-    {
-     "scenarioId": "big",
-     "turns": [
-      {
-       "input": "go"
-      }
-     ]
-    }
-   ],
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "big",
+      "turns": [
+       {
+        "input": "go"
+       }
+      ]
+     }
+    ]
+   },
    "evaluatorIds": [
     "Builtin.Correctness"
    ],
@@ -1086,16 +1113,19 @@
     "V-25"
    ],
    "why": "a scenario whose collector returns no spans is COMPLETED with no evaluator results and no Evaluate call",
-   "dataset": [
-    {
-     "scenarioId": "quiet",
-     "turns": [
-      {
-       "input": "hi"
-      }
-     ]
-    }
-   ],
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "quiet",
+      "turns": [
+       {
+        "input": "hi"
+       }
+      ]
+     }
+    ]
+   },
    "evaluatorIds": [
     "Builtin.Helpfulness"
    ],
@@ -1114,6 +1144,7 @@
      ]
     },
     "evaluateCalls": [],
+    "calls": [],
     "result": [
      {
       "scenarioId": "quiet",
@@ -1130,28 +1161,31 @@
     "V-68"
    ],
    "why": "an SDK without simulation rejects a dataset with a simulated scenario before any agent or service call",
-   "dataset": [
-    {
-     "scenarioId": "plain",
-     "turns": [
-      {
-       "input": "hey"
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     },
+     {
+      "type": "simulated",
+      "scenarioId": "sim",
+      "scenarioDescription": "",
+      "maxTurns": 1,
+      "input": "q",
+      "actorProfile": {
+       "traits": {},
+       "context": "c",
+       "goal": "g"
       }
-     ]
-    },
-    {
-     "type": "simulated",
-     "scenarioId": "sim",
-     "scenarioDescription": "",
-     "maxTurns": 1,
-     "input": "q",
-     "actorProfile": {
-      "traits": {},
-      "context": "c",
-      "goal": "g"
      }
-    }
-   ],
+    ]
+   },
    "evaluatorIds": [
     "Builtin.Helpfulness"
    ],
@@ -1177,16 +1211,19 @@
     "V-13"
    ],
    "why": "an unknown level marks the scenario FAILED",
-   "dataset": [
-    {
-     "scenarioId": "greet",
-     "turns": [
-      {
-       "input": "hey"
-      }
-     ]
-    }
-   ],
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "greet",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
    "evaluatorIds": [
     "Weird"
    ],
@@ -1223,24 +1260,27 @@
     "V-14"
    ],
    "why": "turn i's expectedResponse -> trace i; a turn without one adds nothing; turns beyond the traces add nothing",
-   "dataset": [
-    {
-     "scenarioId": "multi",
-     "turns": [
-      {
-       "input": "a",
-       "expectedResponse": "A"
-      },
-      {
-       "input": "b"
-      },
-      {
-       "input": "c",
-       "expectedResponse": "C"
-      }
-     ]
-    }
-   ],
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "multi",
+      "turns": [
+       {
+        "input": "a",
+        "expectedResponse": "A"
+       },
+       {
+        "input": "b"
+       },
+       {
+        "input": "c",
+        "expectedResponse": "C"
+       }
+      ]
+     }
+    ]
+   },
    "evaluatorIds": [
     "Builtin.Helpfulness"
    ],
@@ -1307,24 +1347,28 @@
     "V-12"
    ],
    "why": "with one scenario at a time, each evaluator is looked up once for the whole run",
-   "dataset": [
-    {
-     "scenarioId": "a",
-     "turns": [
-      {
-       "input": "x"
-      }
-     ]
-    },
-    {
-     "scenarioId": "b",
-     "turns": [
-      {
-       "input": "y"
-      }
-     ]
-    }
-   ],
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "a",
+      "turns": [
+       {
+        "input": "x"
+       }
+      ]
+     },
+     {
+      "type": "predefined",
+      "scenarioId": "b",
+      "turns": [
+       {
+        "input": "y"
+       }
+      ]
+     }
+    ]
+   },
    "evaluatorIds": [
     "Builtin.Helpfulness"
    ],
@@ -1396,16 +1440,19 @@
     "V-69"
    ],
    "why": "maxConcurrentScenarios below 1 -> InvalidConfig before any call",
-   "dataset": [
-    {
-     "scenarioId": "a",
-     "turns": [
-      {
-       "input": "x"
-      }
-     ]
-    }
-   ],
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "a",
+      "turns": [
+       {
+        "input": "x"
+       }
+      ]
+     }
+    ]
+   },
    "evaluatorIds": [
     "Builtin.Helpfulness"
    ],
@@ -1435,16 +1482,19 @@
     "V-70"
    ],
    "why": "an evaluator listed twice gives one evaluatorResults entry holding both sets of results",
-   "dataset": [
-    {
-     "scenarioId": "greet",
-     "turns": [
-      {
-       "input": "hey"
-      }
-     ]
-    }
-   ],
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "greet",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
    "evaluatorIds": [
     "Builtin.Helpfulness",
     "Builtin.Helpfulness"
@@ -1486,6 +1536,48 @@
       ]
      }
     ]
+   }
+  },
+  {
+   "id": "R16",
+   "decisions": [
+    "V-69"
+   ],
+   "why": "a negative evaluationDelaySeconds -> InvalidConfig before any call",
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "a",
+      "turns": [
+       {
+        "input": "x"
+       }
+      ]
+     }
+    ]
+   },
+   "evaluatorIds": [
+    "Builtin.Helpfulness"
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "spansByScenario": {
+    "a": [
+     {
+      "traceId": "00000000000000000000000000000006",
+      "spanId": "b1",
+      "attributes": {}
+     }
+    ]
+   },
+   "evaluationDelaySeconds": -1,
+   "maxConcurrentScenarios": 5,
+   "expect": {
+    "invocations": {},
+    "calls": [],
+    "error": "InvalidConfig"
    }
   }
  ]

@@ -1919,7 +1919,7 @@
    "decisions": [
     "V-62"
    ],
-   "why": "events: read from the head, follow nextForwardToken until it repeats; non-JSON events skipped",
+   "why": "events: read from the head, follow nextForwardToken (startFromHead stays true, as the logs API requires) until it repeats; non-JSON events skipped",
    "method": "fetchEvents",
    "outputDataConfig": {
     "logGroupName": "/aws/eval/results",
@@ -1967,6 +1967,7 @@
       "params": {
        "logGroupName": "/aws/eval/results",
        "logStreamName": "be-1",
+       "startFromHead": true,
        "nextToken": "f1"
       }
      },
@@ -1975,6 +1976,7 @@
       "params": {
        "logGroupName": "/aws/eval/results",
        "logStreamName": "be-1",
+       "startFromHead": true,
        "nextToken": "f2"
       }
      }
@@ -2140,6 +2142,107 @@
   {
    "id": "B27",
    "decisions": [
+    "V-60"
+   ],
+   "why": "a start response without batchEvaluationId -> InvalidResponse, no polling",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 120,
+    "pollingIntervalSeconds": 30
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationArn": "arn:aws:bedrock-agentcore:us-west-2:123456789012:batch-evaluation/be-1"
+     }
+    ]
+   },
+   "expect": {
+    "error": "InvalidResponse",
+    "calls": [
+     "$any"
+    ]
+   }
+  },
+  {
+   "id": "B28",
+   "decisions": [
+    "V-61"
+   ],
+   "why": "pollingIntervalSeconds below 1 -> InvalidConfig before any call",
+   "method": "run",
+   "config": {
+    "batchEvaluationName": "nightly",
+    "evaluatorIds": [
+     "Builtin.Helpfulness",
+     "Builtin.Correctness"
+    ],
+    "dataSource": {
+     "type": "cloudWatch",
+     "serviceNames": [
+      "weather-agent"
+     ],
+     "logGroupNames": [
+      "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT"
+     ],
+     "ingestionDelaySeconds": 0
+    },
+    "maxConcurrentScenarios": 1,
+    "pollingTimeoutSeconds": 10,
+    "pollingIntervalSeconds": 0
+   },
+   "dataset": {
+    "scenarios": [
+     {
+      "type": "predefined",
+      "scenarioId": "plain",
+      "turns": [
+       {
+        "input": "hey"
+       }
+      ]
+     }
+    ]
+   },
+   "responses": {},
+   "expect": {
+    "calls": [],
+    "invocations": {},
+    "error": "InvalidConfig"
+   }
+  },
+  {
+   "id": "B29",
+   "decisions": [
     "V-56"
    ],
    "why": "a simulated scenario without assertions has no groundTruth key",
@@ -2266,7 +2369,7 @@
    }
   },
   {
-   "id": "B28",
+   "id": "B30",
    "decisions": [
     "V-68"
    ],

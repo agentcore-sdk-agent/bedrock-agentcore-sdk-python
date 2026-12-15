@@ -70,6 +70,8 @@ cases = [
         span("d000000000000009", "second-started-first-listed", start=t0 + 5_000_000_000), span("d000000000000001", "first-started-last-listed", start=t0)]),
     (["V-33"], "a scope without a version gets version \"\"; a log record on that span has scope {name}", [
         span("d00000000000000a", "chat", attrs=LLM, scope={"name": "strands"}, events=[U("q"), C("a")])]),
+    (["V-05", "V-08"], "span flags come from traceFlags; log records always use adot.logFlags", [
+        span("d00000000000000b", "chat", attrs=LLM, context={"traceId": T, "spanId": "d00000000000000b", "traceFlags": 0}, events=[U("q"), C("a")])]),
 ]
 vectors = []
 for i, (decisions, why, spans) in enumerate(cases, 1):

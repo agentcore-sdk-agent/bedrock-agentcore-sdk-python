@@ -226,7 +226,7 @@ e(["V-19"], "TRACE event: first traceId becomes target_trace_id", {"evaluationLe
   {"input": BASE_IN(evaluation_level="TRACE", target_trace_id=T[0], evaluator_id="ev-1", evaluator_name="tone"), "response": {"value": 0.5, "label": "Partial", "explanation": "meh"}})
 e(["V-19"], "TOOL_CALL event: first spanId becomes target_span_id", {"evaluationLevel": "TOOL_CALL", "evaluationInput": {"sessionSpans": SS}, "evaluationTarget": {"spanIds": ["s1", "s2"]}},
   {"output": {"label": "Fail"}}, {"input": BASE_IN(evaluation_level="TOOL_CALL", target_span_id="s1"), "response": {"label": "Fail"}})
-e(["V-19"], "reference inputs: camelCase aliases parsed, unknown keys preserved", {"evaluationLevel": "SESSION", "evaluationInput": {"sessionSpans": SS}, "schemaVersion": "2.0",
+e(["V-19"], "reference inputs: camelCase keys parsed, assertions kept, unknown keys preserved", {"evaluationLevel": "SESSION", "evaluationInput": {"sessionSpans": SS}, "schemaVersion": "2.0",
    "evaluationReferenceInputs": [{"context": {"spanContext": {"sessionId": "s"}}, "expectedResponse": {"text": "Sunny"}, "assertions": [{"text": "polite"}], "expectedTrajectory": {"toolNames": ["get_weather"]}, "customKey": 7}]},
   {"output": {"label": "Pass"}},
   {"input": BASE_IN(schema_version="2.0", reference_inputs=[{"context": {"spanContext": {"sessionId": "s"}}, "expected_response": {"text": "Sunny"}, "assertions": [{"text": "polite"}], "expected_trajectory": {"toolNames": ["get_weather"]}, "customKey": 7}]),
@@ -242,11 +242,16 @@ e(["V-21"], "evaluator returns a plain dict instead of an output object -> Inval
 e(["V-20"], "response omits unset fields: no null errorCode/errorMessage on success", {"evaluationLevel": "SESSION", "evaluationInput": {"sessionSpans": SS}}, {"output": {"value": 1.0, "label": "Pass"}},
   {"input": BASE_IN(), "response": {"value": 1.0, "label": "Pass"}}, strictNulls=True)
 
+e(["V-19"], "snake_case reference keys are aliases: renamed to camelCase, not kept twice", {"evaluationLevel": "SESSION", "evaluationInput": {"sessionSpans": SS},
+   "evaluationReferenceInputs": [{"context": {"spanContext": {"sessionId": "s"}}, "expected_response": {"text": "Sunny"}}]}, {"output": {"label": "Pass"}},
+  {"input": BASE_IN(reference_inputs=[{"context": {"spanContext": {"sessionId": "s"}}, "expected_response": {"text": "Sunny"}, "assertions": []}]), "response": {"label": "Pass"}})
+
 # ---------------- on-demand dataset runner ----------------
 RR = []
 def r(d, why, dataset, levels, spans_by_scenario, expect, **kw):
     kw.setdefault("evaluationDelaySeconds", 0)
     kw.setdefault("maxConcurrentScenarios", 5)
+    dataset = {"scenarios": [{"type": "predefined", **x} if "type" not in x else x for x in dataset]}  # neutral form, as in the batch suite
     RR.append({"decisions": d, "why": why, "dataset": dataset, "evaluatorIds": kw.pop("evaluatorIds"), "levels": levels, "spansByScenario": spans_by_scenario, **kw, "expect": expect})
 s1 = [sp(T[0], "a1"), sp(T[0], "a2", **GA), sp(T[1], "a3")]
 s2 = [sp(T[5], "b1")]
@@ -300,7 +305,7 @@ r(["V-15"], "Evaluate errors are recorded per request: the failed batch becomes 
   evaluatorIds=["Builtin.Correctness"], evaluateErrors={"0": "ThrottlingException"})
 r(["V-25"], "a scenario whose collector returns no spans is COMPLETED with no evaluator results and no Evaluate call", [{"scenarioId": "quiet", "turns": [{"input": "hi"}]}],
   {"Builtin.Helpfulness": "SESSION"}, {"quiet": []},
-  {"invocations": {"quiet": ["hi"]}, "evaluateCalls": [],
+  {"invocations": {"quiet": ["hi"]}, "evaluateCalls": [], "calls": [],
    "result": [{"scenario_id": "quiet", "session_id": "{session:quiet}", "status": "COMPLETED", "error": None, "evaluator_results": []}]},
   evaluatorIds=["Builtin.Helpfulness"])
 r(["V-68"], "an SDK without simulation rejects a dataset with a simulated scenario before any agent or service call",
@@ -324,6 +329,9 @@ r(["V-69"], "maxConcurrentScenarios below 1 -> InvalidConfig before any call", [
 r(["V-70"], "an evaluator listed twice gives one evaluatorResults entry holding both sets of results", [{"scenarioId": "greet", "turns": [{"input": "hey"}]}], {H: "SESSION"}, {"greet": s2},
   {"result": [{"scenario_id": "greet", "session_id": "{session:greet}", "status": "COMPLETED", "error": None, "evaluator_results": [{"evaluator_id": H, "results": [R(H, "SESSION"), R(H, "SESSION")]}]}]},
   evaluatorIds=[H, H])
+
+r(["V-69"], "a negative evaluationDelaySeconds -> InvalidConfig before any call", [{"scenarioId": "a", "turns": [{"input": "x"}]}], {H: "SESSION"}, {"a": s2},
+  {"invocations": {}, "calls": [], "error": "InvalidConfig"}, evaluatorIds=[H], evaluationDelaySeconds=-1)
 
 def neutral_scenario_result(x):  # camelCase fields; error omitted when unset
     out = {"scenarioId": x["scenario_id"], "sessionId": x["session_id"], "status": x["status"], "error": x["error"],

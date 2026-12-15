@@ -3470,6 +3470,142 @@
      "spanId": "d00000000000000a"
     }
    ]
+  },
+  {
+   "id": "A28",
+   "decisions": [
+    "V-05",
+    "V-08"
+   ],
+   "why": "span flags come from traceFlags; log records always use adot.logFlags",
+   "input": [
+    {
+     "name": "chat",
+     "context": {
+      "traceId": "5b8efff798038103d269b633813fc60c",
+      "spanId": "d00000000000000b",
+      "traceFlags": 0
+     },
+     "parent": {
+      "spanId": "eee19b7ec3c1b174"
+     },
+     "kind": "INTERNAL",
+     "status": {
+      "code": "UNSET"
+     },
+     "startTimeUnixNano": 1765000000123456789,
+     "endTimeUnixNano": 1765000002623456789,
+     "attributes": {
+      "gen_ai.operation.name": "chat",
+      "gen_ai.system": "strands-agents",
+      "gen_ai.request.model": "us.anthropic.claude-sonnet-4-5",
+      "gen_ai.usage.input_tokens": 1520,
+      "gen_ai.usage.output_tokens": 230
+     },
+     "events": [
+      {
+       "name": "gen_ai.user.message",
+       "attributes": {
+        "content": "q"
+       }
+      },
+      {
+       "name": "gen_ai.choice",
+       "attributes": {
+        "message": "a",
+        "finish_reason": "end_turn"
+       }
+      }
+     ],
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer",
+      "version": "1.12.0"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer",
+      "version": "1.12.0"
+     },
+     "traceId": "5b8efff798038103d269b633813fc60c",
+     "spanId": "d00000000000000b",
+     "parentSpanId": "eee19b7ec3c1b174",
+     "flags": 0,
+     "name": "chat",
+     "kind": "INTERNAL",
+     "startTimeUnixNano": 1765000000123456789,
+     "endTimeUnixNano": 1765000002623456789,
+     "durationNano": 2500000000,
+     "attributes": {
+      "gen_ai.operation.name": "chat",
+      "gen_ai.system": "strands-agents",
+      "gen_ai.request.model": "us.anthropic.claude-sonnet-4-5",
+      "gen_ai.usage.input_tokens": 1520,
+      "gen_ai.usage.output_tokens": 230
+     },
+     "status": {
+      "code": "UNSET"
+     }
+    },
+    {
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer"
+     },
+     "timeUnixNano": 1765000002623456789,
+     "observedTimeUnixNano": 1765000002623556789,
+     "severityNumber": 9,
+     "severityText": "",
+     "body": {
+      "output": {
+       "messages": [
+        {
+         "content": {
+          "message": "a",
+          "finish_reason": "end_turn"
+         },
+         "role": "assistant"
+        }
+       ]
+      },
+      "input": {
+       "messages": [
+        {
+         "content": {
+          "content": "q"
+         },
+         "role": "user"
+        }
+       ]
+      }
+     },
+     "attributes": {
+      "event.name": "strands.telemetry.tracer"
+     },
+     "flags": 1,
+     "traceId": "5b8efff798038103d269b633813fc60c",
+     "spanId": "d00000000000000b"
+    }
+   ]
   }
  ]
 }

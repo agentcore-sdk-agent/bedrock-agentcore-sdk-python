@@ -211,7 +211,7 @@ def run_runner(v):
         def collect(self, session_id, start_time, end_time):
             return json.loads(json.dumps(v["spansByScenario"][SESSION_RE.match(session_id).group("sid")]))
 
-    ds = Dataset(scenarios=[to_scenario({"type": "predefined", **s}) for s in v["dataset"]])
+    ds = Dataset(scenarios=[to_scenario(s) for s in v["dataset"]["scenarios"]])
     runner = OnDemandEvaluationDatasetRunner(region="us-west-2")
     runner._client = runner._control_client = fake
     with mock.patch.object(on_demand_mod, "time", clock):

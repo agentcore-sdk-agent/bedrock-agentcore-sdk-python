@@ -1,6 +1,5 @@
 {
  "$comment": "AgentCore Evaluation: values every SDK must use. Rules: spec/evaluation/*.md (decision ids V-xx). Shared tests: conformance/evaluation/.",
- "specVersion": 1,
  "constants": {
   "maxTargetIdsPerRequest": 10,
   "logGroupTemplate": "/aws/bedrock-agentcore/runtimes/{agentId}-DEFAULT",
@@ -152,7 +151,6 @@
     "CREATE_FAILED",
     "UPDATE_FAILED"
    ],
-   "errorField": null,
    "client": "EvaluationClient"
   },
   {
@@ -167,7 +165,6 @@
     "CREATE_FAILED",
     "UPDATE_FAILED"
    ],
-   "errorField": null,
    "client": "EvaluationClient"
   },
   {
@@ -208,8 +205,7 @@
    "poll": "GetEvaluator",
    "id": "evaluatorId",
    "deleted": "ResourceNotFoundException",
-   "client": "EvaluationClient",
-   "errorField": null
+   "client": "EvaluationClient"
   },
   {
    "name": "deleteOnlineEvaluationConfigAndWait",
@@ -353,7 +349,7 @@
  "errors": {
   "InvalidArgument": "bad caller input: missing agentId/logGroupName, malformed parameter name, an operation outside a client's allow-list, no outputDataConfig",
   "InvalidLevel": "evaluator level not in constants.levels",
-  "InvalidConfig": "a configuration value is out of range (WaitConfig, batch run config, data source)",
+  "InvalidConfig": "a configuration value is out of range (WaitConfig, batch run config, on-demand run config, data source)",
   "Failed": "a waiter reached a failure status; carries status and, when the waiter has an errorField, that field's value as reason",
   "Timeout": "a waiter exceeded maxWait, or the batch runner exceeded pollingTimeoutSeconds",
   "ServiceError:<Code>": "AWS service error, code preserved",
@@ -438,10 +434,6 @@
    "stop",
    "message"
   ],
-  "stopReasons": [
-   "goal_completed",
-   "max_turns"
-  ],
   "builtInPromptFile": "simulator-prompt.j2",
   "promptVariables": [
    "actor_profile",
@@ -475,10 +467,6 @@
    "STOPPED",
    "DELETING"
   ],
-  "successStatuses": [
-   "COMPLETED",
-   "COMPLETED_WITH_ERRORS"
-  ],
   "timeoutMessage": "Polling timeout exceeded ({timeout}s) for batch evaluation {batchEvaluationId}",
   "cloudWatchSource": {
    "serviceNames": {
@@ -494,7 +482,8 @@
  "serviceModels": {
   "bedrock-agentcore": "2024-02-28",
   "bedrock-agentcore-control": "2023-06-05",
-  "note": "waiter statuses and error fields were checked against these model versions"
+  "note": "waiter statuses and error fields were checked against these model versions",
+  "logs": "2014-03-28"
  },
  "clients": {
   "services": {
@@ -509,11 +498,6 @@
     "logs": "@aws-sdk/client-cloudwatch-logs"
    }
   },
-  "logsOperations": [
-   "StartQuery",
-   "GetQueryResults",
-   "GetLogEvents"
-  ],
   "userAgent": {
    "format": "bedrock-agentcore/{sdkVersion}",
    "integrationSourceFormat": "bedrock-agentcore/{sdkVersion} (integration_source={integrationSource})",

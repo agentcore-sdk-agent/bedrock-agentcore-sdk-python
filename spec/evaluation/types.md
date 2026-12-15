@@ -45,7 +45,7 @@ Each SDK defines these as its own types (classes, interfaces, structs). Field ty
 | `SimulationConfig` (Python only) | `modelId?: string` (default `scenarios.defaultModelId`), `systemPromptTemplate?: string`, `input_type?`, `output_type?` (Pydantic models, V-49, V-50) |
 | `ScenarioRun` | `scenarioId`, `sessionId`, `status: "COMPLETED" \| "FAILED"`, `error?: string`, `startTime: time`, `endTime: time` |
 
-In JSON and in tests, scenarios carry `type: "predefined" | "simulated"`; dataset files don't (V-41 infers it).
+`Scenario` is discriminated by a required `type: "predefined" | "simulated"` field: in SDK types (including `parseDataset` results), in JSON and in tests. Dataset files don't carry it (V-41 infers it).
 
 ### Runners
 
@@ -67,7 +67,7 @@ Every failure is one of the kinds in `data.json` at `errors`. The kind is what c
 ### V-64: Error kinds
 
 **Status:** accepted
-**Rule:** Each SDK has a way to tell the kinds apart (an error type per kind, or one type with a kind field). Kinds carry these fields: `ServiceError` → `code` (the service's error code: the error's `name` in AWS SDK v3, `Error.Code` in boto3) and the original error as its cause; `Failed` → `status` and `reason` (V-16); `Timeout` → `message`. `ServiceError` is used for every error returned by a service call that the spec doesn't map to another kind.
+**Rule:** Each SDK has a way to tell the kinds apart (an error type per kind, or one type with a kind field). Kinds carry these fields: `ServiceError` → `code` (the service's error code: the error's `name` in AWS SDK v3, `Error.Code` in boto3) and the original error as its cause; `Failed` → `status` and `reason` (V-16); `Timeout` → `message`. `ServiceError` is used for every error the service returned (AWS SDK v3: a `ServiceException`; boto3: `ClientError`) that the spec doesn't map to another kind. Client-side failures (missing credentials, network errors, request validation) aren't `ServiceError`; they propagate unchanged.
 
 Rules that catch errors ("contributes no spans", "records an SDKError result", "is NotFound") catch only `ServiceError` unless they say otherwise. Any other error (a bug, a type error, an unexpected fake call) propagates.
 
@@ -97,6 +97,6 @@ Every operation that waits or does I/O (`sleep`, `call`, `get`, `invoke`, `colle
 ### V-66: Injected dependencies
 
 **Status:** accepted
-**Rule:** `EvaluationClient`, `DatasetClient`, `RecommendationClient`, `CloudWatchAgentSpanCollector`, `DatasetManagementServiceProvider`, `fetchEvaluationEvents`, the scenario executors, both runners and (Python) the simulated actor accept the dependencies above (including `SpanCollectorFactory` for `EvaluationClient`) as optional constructor parameters. Leaving them out gives the production implementation. Fakes passed this way are all the shared tests need; no test patches module internals.
+**Rule:** `EvaluationClient`, `DatasetClient`, `RecommendationClient`, `CloudWatchAgentSpanCollector`, `DatasetManagementServiceProvider`, the scenario executors, both runners and (Python) the simulated actor accept the dependencies above (including `SpanCollectorFactory` for `EvaluationClient`) as optional constructor parameters (`fetchEvaluationEvents` uses those of the `BatchEvaluationRunner` passed to it). Leaving them out gives the production implementation. Fakes passed this way are all the shared tests need; no test patches module internals.
 **Why:** Without this, every SDK's test runner has to patch private code, and the patch points differ per language.
 **Tests:** none (it's how runners are written, not behaviour a test can observe)

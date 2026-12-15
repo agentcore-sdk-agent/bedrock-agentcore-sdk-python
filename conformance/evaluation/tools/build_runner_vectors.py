@@ -311,8 +311,8 @@ for why, cfg in (("pollingTimeoutSeconds not above pollingIntervalSeconds", {**C
 ODC = {"logGroupName": "/aws/eval/results", "logStreamName": "be-1"}
 GL = lambda **p: {"op": "GetLogEvents", "params": {"logGroupName": ODC["logGroupName"], "logStreamName": ODC["logStreamName"], **p}}
 EV1, EV2 = {"gen_ai.evaluation.name": "Builtin.Helpfulness", "gen_ai.evaluation.score.value": 1.0}, {"gen_ai.evaluation.name": "Builtin.Correctness", "gen_ai.evaluation.score.value": 0.5}
-b(["V-62"], "events: read from the head, follow nextForwardToken until it repeats; non-JSON events skipped",
-  {"calls": [GL(startFromHead=True), GL(nextToken="f1"), GL(nextToken="f2")], "result": [EV1, EV2]}, method="fetchEvents", outputDataConfig=ODC,
+b(["V-62"], "events: read from the head, follow nextForwardToken (startFromHead stays true, as the logs API requires) until it repeats; non-JSON events skipped",
+  {"calls": [GL(startFromHead=True), GL(startFromHead=True, nextToken="f1"), GL(startFromHead=True, nextToken="f2")], "result": [EV1, EV2]}, method="fetchEvents", outputDataConfig=ODC,
   responses={"GetLogEvents": [{"events": [{"message": json.dumps(EV1)}, {"message": "plain text"}], "nextForwardToken": "f1"},
                               {"events": [{"message": json.dumps(EV2)}], "nextForwardToken": "f2"}, {"events": [], "nextForwardToken": "f2"}]})
 b(["V-62"], "no outputDataConfig -> InvalidArgument", {"calls": [], "error": "InvalidArgument"}, method="fetchEvents", outputDataConfig=None, responses={})
@@ -323,6 +323,10 @@ b(["V-60"], "a poll response without createdAt -> InvalidResponse", {"error": "I
   config=CFG, dataset=one, responses={"StartBatchEvaluation": [STARTED], "GetBatchEvaluation": [{k: x for k, x in DONE.items() if k != "createdAt"}]})
 b(["V-61"], "an empty onlineEvaluationConfigArn -> InvalidConfig before any call", {"calls": [], "invocations": {}, "error": "InvalidConfig"},
   config={**CFG, "dataSource": {"type": "onlineEvaluation", "onlineEvaluationConfigArn": ""}}, dataset=one, responses={})
+b(["V-60"], "a start response without batchEvaluationId -> InvalidResponse, no polling", {"error": "InvalidResponse", "calls": ["$any"]},
+  config=CFG, dataset=one, responses={"StartBatchEvaluation": [{"batchEvaluationArn": ARN}]})
+b(["V-61"], "pollingIntervalSeconds below 1 -> InvalidConfig before any call", {"calls": [], "invocations": {}, "error": "InvalidConfig"},
+  config={**CFG, "pollingIntervalSeconds": 0, "pollingTimeoutSeconds": 10}, dataset=one, responses={})
 SIM1 = SIM("s", actorProfile=AP, input="q", maxTurns=1)
 b(["V-56"], "a simulated scenario without assertions has no groundTruth key", {"calls": [START_CALL([{"sessionId": SID("s"), "testScenarioId": "s"}], CW_SRC([SID("s")], iso(0), iso(1))), GB]},
   langs=["python"], config=CFG, dataset={"scenarios": [SIM1]}, actor={"acts": [{"message": None, "stop": True, "stopReason": "goal_completed"}]},

@@ -16,7 +16,7 @@ What each SDK exports. Names are re-cased per language; parameters can be keywor
 | code-evaluator wrapper | turns `(EvaluatorInput, context) → EvaluatorOutput` into a Lambda handler (core 4); `@custom_code_based_evaluator()` in Python, `codeEvaluatorHandler(fn)` in TypeScript |
 | `DatasetProvider` | interface with `getDataset() → Dataset` |
 | `parseDataset(text, jsonLines)`, `FileDatasetProvider(path)` | V-40 to V-42 |
-| `DatasetManagementServiceProvider(datasetId, versionId?, client?)` | V-43 |
+| `DatasetManagementServiceProvider(datasetId, versionId?, client?)` | V-43; `client` is a `DatasetClient` |
 | `PredefinedScenarioExecutor(invoker)` | `runScenario(scenario) → ScenarioRun` (workflows 5). In TypeScript and Rust it accepts any `Scenario` and rejects a simulated one (V-68) |
 | `SimulatedScenarioExecutor(invoker, simulation?)`, `SimulationConfig` | Python only (workflows 8) |
 | `OnDemandEvaluationDatasetRunner(region?)` | `run(config, dataset, invoker, spanCollector) → RunResult` (workflows 6) |
@@ -29,9 +29,11 @@ What each SDK exports. Names are re-cased per language; parameters can be keywor
 
 **Status:** accepted
 **Rule:**
-- **Region:** the `region` parameter, else the AWS SDK's default region resolution for that language (environment and shared config), else `constants.defaultRegion`.
+- **Region:** the `region` parameter, else the SDK's usual region resolution (below), else `constants.defaultRegion`.
 - **Services:** data-plane operations go to `clients.services.dataPlane`, control-plane operations to `clients.services.controlPlane` (the `dataPlane` and `controlPlane` lists in `passthrough`), and CloudWatch Logs operations to `clients.services.logs`.
-- **Endpoints and credentials:** follow the SDK's existing conventions for its other AgentCore clients: the same endpoint-override environment variables and validation, and the same way of passing credentials and AWS SDK client options. (TypeScript: `BEDROCK_AGENTCORE_DATA_PLANE_ENDPOINT` via `ts-sdk/src/_utils/endpoints.ts`, plus `credentials` and `clientConfig` options. Python: `BEDROCK_AGENTCORE_DP_ENDPOINT` and `BEDROCK_AGENTCORE_CP_ENDPOINT`.)
+- **Endpoints and credentials:** follow the SDK's existing conventions for its other AgentCore clients.
+  - TypeScript: region `region ?? process.env.AWS_REGION ?? constants.defaultRegion` (as in `ts-sdk/src/tools/code-interpreter/client.ts`). Data-plane clients set `endpoint` only when `BEDROCK_AGENTCORE_DATA_PLANE_ENDPOINT` is set, validated by `ts-sdk/src/_utils/endpoints.ts`; the control-plane and logs clients use default endpoints (there is no override). Options `credentialsProvider` and `clientConfig`, passed to every AWS SDK client.
+  - Python: `BEDROCK_AGENTCORE_DP_ENDPOINT` and `BEDROCK_AGENTCORE_CP_ENDPOINT`; boto3's region chain.
 - **User agent:** calls made by `EvaluationClient`, `DatasetClient` and `RecommendationClient` add `clients.userAgent.format`, or `integrationSourceFormat` when `integrationSource` is given after cleaning it as `integrationSourceChars` says, as the AWS SDK's user-agent suffix (`user_agent_extra` in boto3; in AWS SDK v3, the `customUserAgent` pair `["bedrock-agentcore", sdkVersion]` plus `["integration_source", source]`, since v3 escapes free text).
 **Tests:** none (these configure the AWS SDK, below the AwsCaller interface the tests fake)
 
@@ -59,8 +61,10 @@ What each SDK exports. Names are re-cased per language; parameters can be keywor
 
 **Status:** accepted
 **Rule:**
-- Source in `ts-sdk/src/evaluation/`, exported from the package root as the `evaluation` namespace and as the subpath `./evaluation`. The code-evaluator wrapper and its types are also the subpath `./evaluation/code-evaluator`, which imports nothing else from the package, so a Lambda bundle stays small.
-- Values from `data.json` are TypeScript constants in `src/evaluation/constants.ts`; a unit test loads `spec/evaluation/data.json` and checks they are equal.
+- Source in `ts-sdk/src/evaluation/`, exported from the package root as the `evaluation` namespace and as the subpath `./evaluation`. The code-evaluator wrapper and its types are also the subpath `./evaluation/code-evaluator`, which imports only `errors.ts` and `constants.ts` (no AWS SDK), so a Lambda bundle stays small. Code that checks errors uses `err.kind`, not `instanceof`.
+- Dependencies: `@aws-sdk/client-bedrock-agentcore` at a version that has every data-plane operation in `passthrough` (3.1190.0 does; the locked 3.1065.0 lacks the `DatasetGeneration` commands), a matching `@aws-sdk/client-bedrock-agentcore-control`, `@aws-sdk/client-cloudwatch-logs`, and `lossless-json`.
+- `fromReadableSpan` targets `@opentelemetry/sdk-trace-base` 1.x (`ReadableSpan` with `parentSpanId` and `instrumentationLibrary`), mapping `SpanKind` and `SpanStatusCode` numbers to their names.
+- Values from `data.json` are TypeScript constants in `src/evaluation/constants.ts`; a unit test loads `../spec/evaluation/data.json` and checks they are equal (skipped when the file isn't there, as in a standalone copy of ts-sdk).
 - The package's usual gates apply: vitest unit tests under `src/**/__tests__` meeting the coverage threshold, lint, type check and TSDoc.
 - The conformance runner is `conformance/runners/ts/evaluation.ts` (conformance/README.md, "TypeScript runner"). The work is done when `check.py` with `--lang ts` reports every test passing.
 **Tests:** none (packaging; checked by the ts-sdk build and the conformance run)
