@@ -88,6 +88,14 @@ describe('EvaluationClient', () => {
       })
     })
 
+    it('puts an agent id with $ patterns into the log group literally', async () => {
+      const { client, seen } = evaluationClient(levels('SESSION'))
+
+      await client.run({ evaluatorIds: ['a'], sessionId: 'sess', agentId: "x$&$'" })
+
+      expect(seen.create![0]).toBe("/aws/bedrock-agentcore/runtimes/x$&$'-DEFAULT")
+    })
+
     it('raises InvalidArgument without agentId or logGroupName, before any call', async () => {
       const { client, caller, seen } = evaluationClient({})
 
@@ -297,5 +305,13 @@ describe('default caller', () => {
 
     expect(requests[0]!.hostname).toBe('bedrock-agentcore-control.us-east-1.amazonaws.com')
     expect(requests[0]!.headers['x-amz-user-agent']).toContain(`bedrock-agentcore/${SDK_VERSION} my-app/1.0`)
+  })
+
+  it("keeps the SDK user agent alongside the caller's own pairs", async () => {
+    const client = new DatasetClient({ ...options, clientConfig: { ...clientConfig, customUserAgent: [['foo', '1']] } })
+
+    await client.listDatasets()
+
+    expect(requests[0]!.headers['x-amz-user-agent']).toContain(`bedrock-agentcore/${SDK_VERSION} foo/1`)
   })
 })
