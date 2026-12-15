@@ -5,9 +5,9 @@ name: CI
 
 on:
   push:
-    branches: [main, monorepo]
+    branches: [main, monorepo, monorepo_evals]
   pull_request:
-    branches: [main, monorepo]
+    branches: [main, monorepo, monorepo_evals]
 
 permissions:
   contents: read
