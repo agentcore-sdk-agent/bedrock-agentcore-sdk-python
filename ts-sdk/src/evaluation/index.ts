@@ -4,6 +4,10 @@
 
 export { convertStrandsToAdot, fromReadableSpan } from './adot.js'
 export type { ReadableSpanLike } from './adot.js'
+export { DatasetClient, EvaluationClient, RecommendationClient } from './clients.js'
+export type { EvaluationClientOptions, RunParams, ServiceClientOptions } from './clients.js'
+export { CloudWatchAgentSpanCollector } from './collector.js'
+export type { CloudWatchAgentSpanCollectorOptions } from './collector.js'
 export { codeEvaluatorHandler } from './code-evaluator/handler.js'
 export type { CodeEvaluator } from './code-evaluator/handler.js'
 export { FileDatasetProvider, parseDataset } from './dataset.js'
@@ -18,6 +22,7 @@ export type {
   HttpGetter,
   Random,
   SpanCollector,
+  SpanCollector as AgentSpanCollector,
   SpanCollectorFactory,
 } from './dependencies.js'
 export type * from './types.js'

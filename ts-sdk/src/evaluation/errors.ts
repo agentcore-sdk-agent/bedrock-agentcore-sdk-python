@@ -3,6 +3,7 @@
  */
 
 import type { ERRORS } from './constants.js'
+import type { Json } from './types.js'
 
 /**
  * The kind of an Evaluation failure: a key of `data.json` at `errors`, with `ServiceError` taking no code suffix.
@@ -28,7 +29,7 @@ export interface EvaluationErrorOptions {
   /**
    * The value of the waiter's error field, for `Failed`.
    */
-  reason?: string
+  reason?: Json
 
   /**
    * The original error.
@@ -52,7 +53,7 @@ export class EvaluationError extends Error {
   readonly kind: ErrorKind
   declare readonly code?: string
   declare readonly status?: string
-  declare readonly reason?: string
+  declare readonly reason?: Json
 
   /**
    * @param kind - The kind of failure
