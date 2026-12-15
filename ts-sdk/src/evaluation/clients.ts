@@ -165,18 +165,21 @@ export class EvaluationClient extends ServiceClient {
    *
    * @param params - Evaluators, session, where its spans are, and reference inputs
    * @returns Every `Evaluate` result, in request order; none when the session has no spans
-   * @throws EvaluationError `InvalidArgument` without `agentId` or `logGroupName`, `InvalidLevel`, or the first
-   * `ServiceError`
+   * @throws EvaluationError `InvalidArgument` without `agentId` or `logGroupName` or for a `lookBackTime` that isn't
+   * positive, `InvalidLevel`, or the first `ServiceError`
    */
   async run(params: RunParams): Promise<EvaluationResult[]> {
-    const { evaluatorIds, sessionId, agentId, logGroupName, traceId, referenceInputs } = params
+    const { evaluatorIds, sessionId, agentId, logGroupName, traceId, referenceInputs, lookBackTime } = params
+    if (lookBackTime !== undefined && !(Number.isFinite(lookBackTime) && lookBackTime > 0)) {
+      throw new EvaluationError('InvalidArgument', 'lookBackTime must be a positive number of seconds')
+    }
     let logGroup = logGroupName
-    if (logGroup === undefined) {
-      if (agentId === undefined) throw new EvaluationError('InvalidArgument', 'Give agentId or logGroupName')
+    if (!logGroup) {
+      if (!agentId) throw new EvaluationError('InvalidArgument', 'Give agentId or logGroupName')
       logGroup = CONSTANTS.logGroupTemplate.replace('{agentId}', () => agentId)
     }
     const now = this._clock.now()
-    const lookBackSeconds = params.lookBackTime ?? CONSTANTS.runLookBackSeconds
+    const lookBackSeconds = lookBackTime ?? CONSTANTS.runLookBackSeconds
     const { maxWaitSeconds, pollIntervalSeconds } = COLLECTOR.runDefaults
     const spans = await this._spanCollectorFactory
       .create(logGroup, maxWaitSeconds, pollIntervalSeconds)
@@ -193,8 +196,17 @@ export class EvaluationClient extends ServiceClient {
     return results
   }
 
+  protected override async _call<T>(operation: string, params: object): Promise<T> {
+    const response = await super._call<T>(operation, params)
+    if (operation === 'UpdateEvaluator' || operation === 'DeleteEvaluator') {
+      this._levels.delete((params as { evaluatorId: string }).evaluatorId)
+    }
+    return response
+  }
+
   /**
-   * Returns an evaluator's level from `GetEvaluator`, remembered for this client once known.
+   * Returns an evaluator's level from `GetEvaluator`, remembered for this client once known, until this
+   * client updates or deletes the evaluator.
    *
    * @param evaluatorId - Evaluator to look up
    * @returns Its level
