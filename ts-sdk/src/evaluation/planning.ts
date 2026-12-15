@@ -5,22 +5,7 @@
 import { CONSTANTS } from './constants.js'
 import { EvaluationError } from './errors.js'
 
-import type { EvaluateRequest, EvaluationResult, Json, ReferenceInputs, SpanDocument } from './types.js'
-
-/**
- * An evaluator to plan requests for.
- */
-export interface PlannedEvaluator {
-  /**
-   * Evaluator identifier.
-   */
-  evaluatorId: string
-
-  /**
-   * The evaluator's level; one outside `SESSION`, `TRACE` and `TOOL_CALL` is `InvalidLevel`.
-   */
-  level: string
-}
+import type { EvaluateRequest, EvaluationResult, Json, Level, ReferenceInputs, SpanDocument } from './types.js'
 
 /**
  * Builds the `Evaluate` requests for one session, evaluator by evaluator.
@@ -32,9 +17,10 @@ export interface PlannedEvaluator {
  * @param referenceInputs - Ground truth for the session
  * @param turnExpectedResponses - Each turn's expected response, matched to trace ids in order
  * @returns The requests, in evaluator order
+ * @throws EvaluationError `InvalidLevel` for a level outside `SESSION`, `TRACE` and `TOOL_CALL`
  */
 export function planEvaluation(
-  evaluators: PlannedEvaluator[],
+  evaluators: { evaluatorId: string; level: Level }[],
   spans: SpanDocument[],
   sessionId: string,
   traceId?: string,
@@ -115,8 +101,8 @@ function referenceEntries(
   spans: SpanDocument[],
   sessionId: string,
   traceId: string | undefined,
-  referenceInputs: ReferenceInputs = {},
-  turnExpectedResponses: (string | undefined)[] = []
+  referenceInputs: ReferenceInputs | undefined,
+  turnExpectedResponses: (string | undefined)[] | undefined
 ): { [key: string]: Json }[] {
   const entries: { [key: string]: Json }[] = []
   const context = (forTrace?: string): Json => ({
@@ -126,8 +112,8 @@ function referenceEntries(
     if (text) entries.push({ context: context(forTrace), expectedResponse: { text } })
   }
 
-  const assertions = (referenceInputs.assertions ?? []).filter(isNonEmpty)
-  const toolNames = referenceInputs.expectedTrajectory ?? []
+  const assertions = (referenceInputs?.assertions ?? []).filter(isNonEmpty)
+  const toolNames = referenceInputs?.expectedTrajectory ?? []
   if (assertions.length > 0 || toolNames.length > 0) {
     entries.push({
       context: context(),
@@ -137,7 +123,7 @@ function referenceEntries(
   }
 
   const ids = traceIds(spans)
-  const expected = referenceInputs.expectedResponse
+  const expected = referenceInputs?.expectedResponse
   if (typeof expected === 'string') {
     const target = traceId || ids[ids.length - 1]
     if (target) responseEntry(target, expected)
@@ -145,10 +131,10 @@ function referenceEntries(
     for (const [id, text] of Object.entries(expected)) responseEntry(id, text)
   }
 
-  turnExpectedResponses.forEach((text, i) => {
+  for (const [i, text] of (turnExpectedResponses ?? []).entries()) {
     const id = ids[i]
     if (id !== undefined) responseEntry(id, text)
-  })
+  }
   return entries
 }
 

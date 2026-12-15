@@ -23,16 +23,14 @@ type JsonObject = { [key: string]: Json }
 export function parseDataset(text: string, jsonLines: boolean): Dataset {
   let items: Json[]
   if (jsonLines) {
-    items = text
-      .split('\n')
-      .filter((line) => line.trim() !== '')
-      .map((line, i) => {
-        const item = parse(line)
-        if (!isObject(item)) invalid(`Line ${i + 1} is not a JSON object`)
-        return item
-      })
+    items = text.split('\n').flatMap((line, i) => {
+      if (line.trim() === '') return []
+      const item = parse(line, `Line ${i + 1}`)
+      if (!isObject(item)) invalid(`Line ${i + 1} is not a JSON object`)
+      return [item]
+    })
   } else {
-    const root = parse(text)
+    const root = parse(text, 'The dataset')
     if (!isObject(root) || root.scenarios == null) invalid('The dataset has no scenarios key')
     if (!Array.isArray(root.scenarios)) invalid('scenarios is not a list')
     items = root.scenarios
@@ -71,7 +69,8 @@ export class FileDatasetProvider {
    * Reads and parses the file.
    *
    * @returns The dataset
-   * @throws EvaluationError `InvalidDataset` when the file breaks the dataset rules
+   * @throws EvaluationError `InvalidDataset` when the file breaks the dataset rules; a file that can't be read
+   *   rejects with the file system error
    */
   async getDataset(): Promise<Dataset> {
     const text = await readFile(this._path, 'utf8')
@@ -165,11 +164,11 @@ function stringList(value: Json | undefined, field: string, where: string): stri
   return value
 }
 
-function parse(text: string): Json {
+function parse(text: string, what: string): Json {
   try {
     return parseJson(text)
   } catch (err) {
-    return invalid(`The dataset is not valid JSON: ${(err as Error).message}`, err)
+    return invalid(`${what} is not valid JSON: ${(err as Error).message}`, err)
   }
 }
 

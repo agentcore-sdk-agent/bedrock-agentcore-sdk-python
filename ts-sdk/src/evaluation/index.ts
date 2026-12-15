@@ -5,11 +5,10 @@
 export { convertStrandsToAdot, fromReadableSpan } from './adot.js'
 export type { ReadableSpanLike } from './adot.js'
 export { codeEvaluatorHandler } from './code-evaluator/handler.js'
-export type { CodeEvaluatorFunction } from './code-evaluator/handler.js'
+export type { CodeEvaluator } from './code-evaluator/handler.js'
 export { FileDatasetProvider, parseDataset } from './dataset.js'
 export { EvaluationError } from './errors.js'
-export { evaluationResults, isToolSpan, planEvaluation, toolSpanIds, traceIds } from './planning.js'
-export type { PlannedEvaluator } from './planning.js'
+export { isToolSpan, planEvaluation, toolSpanIds, traceIds } from './planning.js'
 export type { ErrorKind, EvaluationErrorOptions } from './errors.js'
 export type {
   AgentInvoker,

@@ -89,6 +89,13 @@ describe('parseDataset', () => {
     expect(parseDataset(text, true).scenarios.map((s) => s.scenarioId)).toStrictEqual(['a', 'b'])
   })
 
+  it('names the physical line in JSON Lines errors', () => {
+    expect(() => parseDataset('\n\n{"scenario_id": "a", "input": "x"}\n7\n', true)).toThrow(
+      'Line 4 is not a JSON object'
+    )
+    expect(() => parseDataset('\n{', true)).toThrow(/^Line 2 is not valid JSON/)
+  })
+
   it('reads integers beyond 2^53 in metadata exactly', () => {
     const dataset = parseDataset(
       '{"scenarios": [{"scenario_id": "a", "input": "x", "metadata": {"t": 1765000000123456789}}]}',

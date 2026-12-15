@@ -11,10 +11,7 @@ import type { EvaluatorInput, EvaluatorOutput, ReferenceInput } from './types.js
 /**
  * A code evaluator: the caller's function, sync or async.
  */
-export type CodeEvaluatorFunction = (
-  input: EvaluatorInput,
-  context: unknown
-) => EvaluatorOutput | Promise<EvaluatorOutput>
+export type CodeEvaluator = (input: EvaluatorInput, context: unknown) => EvaluatorOutput | Promise<EvaluatorOutput>
 
 type JsonObject = { [key: string]: Json }
 
@@ -33,7 +30,7 @@ type JsonObject = { [key: string]: Json }
  * ```
  */
 export function codeEvaluatorHandler(
-  fn: CodeEvaluatorFunction
+  fn: CodeEvaluator
 ): (event: unknown, context: unknown) => Promise<EvaluatorOutput> {
   return async (event, context) => toResponse(await fn(parseEvent(event), context))
 }
@@ -69,11 +66,10 @@ function parseReferenceInput(entry: Json): ReferenceInput {
   if (!isObject(entry)) throw new EvaluationError('InvalidEvent', 'A reference input is not an object')
   const aliases: Record<string, string> = CODE_EVALUATOR.referenceAliases
   const snakeKeys = new Set(Object.values(aliases))
-  const out: JsonObject = {}
-  for (const [key, value] of Object.entries(entry)) {
-    if (snakeKeys.has(key)) continue
-    out[key] = value
-  }
+  // fromEntries defines own keys, so a `__proto__` key stays an ordinary key.
+  const out: JsonObject = Object.fromEntries(
+    Object.entries(entry).filter(([key, value]) => value != null && !snakeKeys.has(key))
+  )
   for (const [camel, snake] of Object.entries(aliases)) {
     if (out[camel] == null && entry[snake] != null) out[camel] = entry[snake]
   }
@@ -82,7 +78,7 @@ function parseReferenceInput(entry: Json): ReferenceInput {
 }
 
 function toResponse(output: unknown): EvaluatorOutput {
-  if (!isObject(output)) throw new EvaluationError('InvalidOutput', 'The code evaluator did not return an object')
+  if (!isObject(output)) throw new EvaluationError('InvalidOutput', 'The code evaluator did not return a plain object')
   if (!isNonEmpty(output.label) && !isNonEmpty(output.errorCode)) {
     throw new EvaluationError('InvalidOutput', 'The output needs a label or an errorCode')
   }

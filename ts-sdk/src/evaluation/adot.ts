@@ -76,7 +76,7 @@ const STATUS_CODES = ['UNSET', 'OK', 'ERROR']
 
 /**
  * Converts a finished OpenTelemetry JS span (`@opentelemetry/sdk-trace-base` 1.x `ReadableSpan`) to a {@link Span}
- * (V-01). A span that hasn't ended gets no end time, so {@link convertStrandsToAdot} skips it.
+ * A span that hasn't ended gets no end time, so {@link convertStrandsToAdot} skips it.
  *
  * @param span - The finished span
  * @returns The span in the converter's input shape

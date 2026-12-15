@@ -65,6 +65,20 @@ describe('codeEvaluatorHandler', () => {
     )
   })
 
+  it('keeps a __proto__ key as an ordinary key and drops null values', async () => {
+    const fn = vi.fn((_input: EvaluatorInput) => ({ label: 'Pass' }))
+    const event = JSON.parse(
+      '{"evaluationLevel": "SESSION", "evaluationInput": {"sessionSpans": []}, "evaluationReferenceInputs": ' +
+        '[{"__proto__": {"assertions": [1]}, "context": {}, "expectedResponse": null, "expected_response": "snake"}]}'
+    )
+
+    await codeEvaluatorHandler(fn)(event, {})
+
+    const [reference] = fn.mock.calls[0]![0].referenceInputs
+    expect(Object.keys(reference!)).toStrictEqual(['__proto__', 'context', 'expectedResponse', 'assertions'])
+    expect(reference).toMatchObject({ expectedResponse: 'snake', assertions: [] })
+  })
+
   it('applies defaults for a minimal event with null target and references', async () => {
     const fn = vi.fn(async (_input: EvaluatorInput) => ({ label: 'Pass' }))
 

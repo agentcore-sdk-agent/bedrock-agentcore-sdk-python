@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { evaluationResults, isToolSpan, planEvaluation, toolSpanIds, traceIds } from '../planning.js'
 
 import type { EvaluationError } from '../errors.js'
-import type { ReferenceInputs, SpanDocument } from '../types.js'
+import type { Level, ReferenceInputs, SpanDocument } from '../types.js'
 
 const TOOL = { 'gen_ai.operation.name': 'execute_tool' }
 
@@ -81,7 +81,7 @@ describe('planEvaluation', () => {
   })
 
   it('restricts TRACE and TOOL_CALL to the given trace (V-26)', () => {
-    const evaluators = [
+    const evaluators: { evaluatorId: string; level: Level }[] = [
       { evaluatorId: 'trace', level: 'TRACE' },
       { evaluatorId: 'tool', level: 'TOOL_CALL' },
       { evaluatorId: 'session', level: 'SESSION' },
@@ -99,7 +99,7 @@ describe('planEvaluation', () => {
   })
 
   it('plans nothing for TRACE or TOOL_CALL with nothing to target (V-27)', () => {
-    const evaluators = [
+    const evaluators: { evaluatorId: string; level: Level }[] = [
       { evaluatorId: 'trace', level: 'TRACE' },
       { evaluatorId: 'tool', level: 'TOOL_CALL' },
     ]
@@ -110,7 +110,7 @@ describe('planEvaluation', () => {
   it('rejects an unknown level (V-13)', () => {
     let error: EvaluationError | undefined
     try {
-      planEvaluation([{ evaluatorId: 'x', level: 'SPAN' }], SPANS, 's')
+      planEvaluation([{ evaluatorId: 'x', level: 'SPAN' as Level }], SPANS, 's')
     } catch (err) {
       error = err as EvaluationError
     }
@@ -164,6 +164,15 @@ describe('planEvaluation', () => {
         { context: { spanContext: { sessionId: 's', traceId: 'ta' } }, expectedResponse: { text: 'A' } },
         { context: { spanContext: { sessionId: 's', traceId: 't2' } }, expectedResponse: { text: 'first' } },
       ])
+    })
+
+    it('orders session, string response and turn entries, and treats null arguments as unset', () => {
+      expect(refsOf(undefined, { assertions: ['x'], expectedResponse: 'y' }, ['t'])).toStrictEqual([
+        { context: { spanContext: { sessionId: 's' } }, assertions: [{ text: 'x' }] },
+        { context: { spanContext: { sessionId: 's', traceId: 't1' } }, expectedResponse: { text: 'y' } },
+        { context: { spanContext: { sessionId: 's', traceId: 't2' } }, expectedResponse: { text: 't' } },
+      ])
+      expect(refsOf(undefined, null as unknown as ReferenceInputs, null as unknown as string[])).toBeUndefined()
     })
 
     it('puts the same entries on every request', () => {
