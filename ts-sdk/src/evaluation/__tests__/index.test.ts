@@ -9,13 +9,16 @@ describe('evaluation exports', () => {
     expect(evaluation.EvaluationError).toBe(EvaluationError)
   })
 
-  it('include the clients and the span collector', () => {
+  it('include the clients, span collector, dataset service provider, scenario executor and runner', () => {
     expect(Object.keys(evaluation)).toEqual(
       expect.arrayContaining([
         'EvaluationClient',
         'DatasetClient',
         'RecommendationClient',
         'CloudWatchAgentSpanCollector',
+        'DatasetManagementServiceProvider',
+        'PredefinedScenarioExecutor',
+        'OnDemandEvaluationDatasetRunner',
       ])
     )
   })

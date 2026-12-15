@@ -57,7 +57,7 @@ export function planEvaluation(
  * @param response - The `Evaluate` response
  * @returns Its `evaluationResults` items, or none
  */
-export function evaluationResults(response: Record<string, unknown>): EvaluationResult[] {
+export function evaluationResults(response: { evaluationResults?: unknown }): EvaluationResult[] {
   return (response.evaluationResults as EvaluationResult[] | undefined) ?? []
 }
 
