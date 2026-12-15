@@ -21,7 +21,7 @@ function getDnsSuffix(region: string): string {
 /**
  * Environment variable for overriding the data plane endpoint.
  */
-const ENDPOINT_OVERRIDE_ENV = 'BEDROCK_AGENTCORE_DATA_PLANE_ENDPOINT'
+export const ENDPOINT_OVERRIDE_ENV = 'BEDROCK_AGENTCORE_DATA_PLANE_ENDPOINT'
 
 /**
  * Environment variable for overriding the gateway MCP endpoint.

@@ -69,6 +69,14 @@
     "./identity": {
       "import": "./dist/src/identity/index.js",
       "types": "./dist/src/identity/index.d.ts"
+    },
+    "./evaluation": {
+      "import": "./dist/src/evaluation/index.js",
+      "types": "./dist/src/evaluation/index.d.ts"
+    },
+    "./evaluation/code-evaluator": {
+      "import": "./dist/src/evaluation/code-evaluator/index.js",
+      "types": "./dist/src/evaluation/code-evaluator/index.d.ts"
     }
   },
   "scripts": {
@@ -166,8 +174,9 @@
   "homepage": "https://github.com/aws/bedrock-agentcore-sdk-typescript#readme",
   "dependencies": {
     "@aws-crypto/sha256-js": "^5.2.0",
-    "@aws-sdk/client-bedrock-agentcore": "^3.1065.0",
-    "@aws-sdk/client-bedrock-agentcore-control": "^3.996.0",
+    "@aws-sdk/client-bedrock-agentcore": "^3.1190.0",
+    "@aws-sdk/client-bedrock-agentcore-control": "^3.1190.0",
+    "@aws-sdk/client-cloudwatch-logs": "^3.1190.0",
     "@aws-sdk/credential-providers": "^3.996.0",
     "@aws-sdk/protocol-http": "^3.370.0",
     "@aws-sdk/signature-v4": "^3.370.0",
@@ -181,6 +190,7 @@
     "@smithy/util-utf8": "^4.2.0",
     "@types/ws": "^8.18.1",
     "fastify": "^5.12.7",
+    "lossless-json": "^4.3.4",
     "ws": "^8.18.3",
     "zod": "^4.1.13"
   },
