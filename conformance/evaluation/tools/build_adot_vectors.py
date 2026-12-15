@@ -59,6 +59,9 @@ cases = [
         span("f000000000000004", "execute_tool get_weather", parent="f000000000000002", attrs=TOOL, events=[ev("gen_ai.tool.message", content='{"city":"Seattle"}', id="tooluse_abc"), ev("gen_ai.choice", message="18C", id="tooluse_abc")]),
         span("f000000000000005", "chat", parent="f000000000000002", attrs=LLM, start=t0 + 3_000_000_000, events=[U("weather?"), A("calling tool"), ev("gen_ai.tool.message", content="18C"), C("Sunny, 18C")]),
     ]),
+    (["V-07"], "execute_tool: events are read in order; a later tool message without an id clears it, the choice then supplies it, and the last choice is the output",
+     [span("b1b2c3d4e5f6071c", "execute_tool x", attrs=TOOL, events=[ev("gen_ai.tool.message", content="first", id="t1"), ev("gen_ai.tool.message", content="second"),
+                                                                      ev("gen_ai.choice", message="out1", id="c1"), ev("gen_ai.choice", message="out2", id="c2")])]),
 ]
 vectors = []
 for i, (decisions, why, spans) in enumerate(cases, 1):

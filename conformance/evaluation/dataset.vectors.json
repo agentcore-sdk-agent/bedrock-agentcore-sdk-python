@@ -427,6 +427,58 @@
     ],
     "error": "DownloadFailed"
    }
+  },
+  {
+   "id": "D15",
+   "decisions": [
+    "V-42"
+   ],
+   "why": "text that isn't JSON -> InvalidDataset",
+   "method": "file",
+   "format": "json",
+   "content": "{not json",
+   "expect": {
+    "error": "InvalidDataset"
+   }
+  },
+  {
+   "id": "D16",
+   "decisions": [
+    "V-42"
+   ],
+   "why": "no scenarios key -> InvalidDataset",
+   "method": "file",
+   "format": "json",
+   "content": "{\"items\": []}",
+   "expect": {
+    "error": "InvalidDataset"
+   }
+  },
+  {
+   "id": "D17",
+   "decisions": [
+    "V-42"
+   ],
+   "why": "turns is null -> InvalidDataset",
+   "method": "file",
+   "format": "json",
+   "content": "{\"scenarios\": [{\"scenario_id\": \"x\", \"turns\": null}]}",
+   "expect": {
+    "error": "InvalidDataset"
+   }
+  },
+  {
+   "id": "D18",
+   "decisions": [
+    "V-42"
+   ],
+   "why": "a turn without input -> InvalidDataset",
+   "method": "file",
+   "format": "json",
+   "content": "{\"scenarios\": [{\"scenario_id\": \"x\", \"turns\": [{\"expected_response\": \"a\"}]}]}",
+   "expect": {
+    "error": "InvalidDataset"
+   }
   }
  ]
 }

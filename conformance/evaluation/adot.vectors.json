@@ -2708,6 +2708,153 @@
      "spanId": "f000000000000005"
     }
    ]
+  },
+  {
+   "id": "A23",
+   "decisions": [
+    "V-07"
+   ],
+   "why": "execute_tool: events are read in order; a later tool message without an id clears it, the choice then supplies it, and the last choice is the output",
+   "input": [
+    {
+     "name": "execute_tool x",
+     "context": {
+      "traceId": "5b8efff798038103d269b633813fc60c",
+      "spanId": "b1b2c3d4e5f6071c",
+      "traceFlags": 1
+     },
+     "parent": {
+      "spanId": "eee19b7ec3c1b174"
+     },
+     "kind": "INTERNAL",
+     "status": {
+      "code": "UNSET"
+     },
+     "startTimeUnixNano": 1765000000123456789,
+     "endTimeUnixNano": 1765000002623456789,
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.name": "get_weather",
+      "gen_ai.tool.call.id": "tooluse_abc"
+     },
+     "events": [
+      {
+       "name": "gen_ai.tool.message",
+       "attributes": {
+        "content": "first",
+        "id": "t1"
+       }
+      },
+      {
+       "name": "gen_ai.tool.message",
+       "attributes": {
+        "content": "second"
+       }
+      },
+      {
+       "name": "gen_ai.choice",
+       "attributes": {
+        "message": "out1",
+        "id": "c1"
+       }
+      },
+      {
+       "name": "gen_ai.choice",
+       "attributes": {
+        "message": "out2",
+        "id": "c2"
+       }
+      }
+     ],
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer",
+      "version": "1.12.0"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer",
+      "version": "1.12.0"
+     },
+     "traceId": "5b8efff798038103d269b633813fc60c",
+     "spanId": "b1b2c3d4e5f6071c",
+     "parentSpanId": "eee19b7ec3c1b174",
+     "flags": 1,
+     "name": "execute_tool x",
+     "kind": "INTERNAL",
+     "startTimeUnixNano": 1765000000123456789,
+     "endTimeUnixNano": 1765000002623456789,
+     "durationNano": 2500000000,
+     "attributes": {
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.name": "get_weather",
+      "gen_ai.tool.call.id": "tooluse_abc"
+     },
+     "status": {
+      "code": "UNSET"
+     }
+    },
+    {
+     "resource": {
+      "attributes": {
+       "service.name": "weather-agent",
+       "cloud.region": "us-west-2"
+      }
+     },
+     "scope": {
+      "name": "strands.telemetry.tracer"
+     },
+     "timeUnixNano": 1765000002623456789,
+     "observedTimeUnixNano": 1765000002623556789,
+     "severityNumber": 9,
+     "severityText": "",
+     "body": {
+      "output": {
+       "messages": [
+        {
+         "content": {
+          "message": "out2",
+          "id": "c1"
+         },
+         "role": "assistant"
+        }
+       ]
+      },
+      "input": {
+       "messages": [
+        {
+         "content": {
+          "content": "second",
+          "role": "tool",
+          "id": "c1"
+         },
+         "role": "tool"
+        }
+       ]
+      }
+     },
+     "attributes": {
+      "event.name": "strands.telemetry.tracer"
+     },
+     "flags": 1,
+     "traceId": "5b8efff798038103d269b633813fc60c",
+     "spanId": "b1b2c3d4e5f6071c"
+    }
+   ]
   }
  ]
 }

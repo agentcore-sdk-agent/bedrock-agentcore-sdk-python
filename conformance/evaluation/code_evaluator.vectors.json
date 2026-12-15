@@ -384,6 +384,9 @@
     "V-21"
    ],
    "why": "evaluator returns a plain dict instead of an output object -> InvalidOutput",
+   "langs": [
+    "python"
+   ],
    "event": {
     "evaluationLevel": "SESSION",
     "evaluationInput": {

@@ -772,6 +772,332 @@
      }
     ]
    }
+  },
+  {
+   "id": "R08",
+   "decisions": [
+    "V-15"
+   ],
+   "why": "Evaluate errors are recorded per request: the failed batch becomes an SDKError result, the next batch still runs",
+   "dataset": [
+    {
+     "scenarioId": "big",
+     "turns": [
+      {
+       "input": "go"
+      }
+     ]
+    }
+   ],
+   "evaluatorIds": [
+    "Builtin.Correctness"
+   ],
+   "levels": {
+    "Builtin.Correctness": "TRACE"
+   },
+   "spansByScenario": {
+    "big": [
+     {
+      "traceId": "00000000000000000000000000000001",
+      "spanId": "m00",
+      "attributes": {}
+     },
+     {
+      "traceId": "00000000000000000000000000000002",
+      "spanId": "m01",
+      "attributes": {}
+     },
+     {
+      "traceId": "00000000000000000000000000000003",
+      "spanId": "m02",
+      "attributes": {}
+     },
+     {
+      "traceId": "00000000000000000000000000000004",
+      "spanId": "m03",
+      "attributes": {}
+     },
+     {
+      "traceId": "00000000000000000000000000000005",
+      "spanId": "m04",
+      "attributes": {}
+     },
+     {
+      "traceId": "00000000000000000000000000000006",
+      "spanId": "m05",
+      "attributes": {}
+     },
+     {
+      "traceId": "00000000000000000000000000000007",
+      "spanId": "m06",
+      "attributes": {}
+     },
+     {
+      "traceId": "00000000000000000000000000000008",
+      "spanId": "m07",
+      "attributes": {}
+     },
+     {
+      "traceId": "00000000000000000000000000000009",
+      "spanId": "m08",
+      "attributes": {}
+     },
+     {
+      "traceId": "0000000000000000000000000000000a",
+      "spanId": "m09",
+      "attributes": {}
+     },
+     {
+      "traceId": "0000000000000000000000000000000b",
+      "spanId": "m10",
+      "attributes": {}
+     },
+     {
+      "traceId": "0000000000000000000000000000000c",
+      "spanId": "m11",
+      "attributes": {}
+     }
+    ]
+   },
+   "evaluateErrors": {
+    "0": "ThrottlingException"
+   },
+   "expect": {
+    "invocations": {
+     "big": [
+      "go"
+     ]
+    },
+    "evaluateCalls": [
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Correctness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "m00",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "m01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "m02",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000004",
+          "spanId": "m03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000005",
+          "spanId": "m04",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000006",
+          "spanId": "m05",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000007",
+          "spanId": "m06",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000008",
+          "spanId": "m07",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000009",
+          "spanId": "m08",
+          "attributes": {}
+         },
+         {
+          "traceId": "0000000000000000000000000000000a",
+          "spanId": "m09",
+          "attributes": {}
+         },
+         {
+          "traceId": "0000000000000000000000000000000b",
+          "spanId": "m10",
+          "attributes": {}
+         },
+         {
+          "traceId": "0000000000000000000000000000000c",
+          "spanId": "m11",
+          "attributes": {}
+         }
+        ]
+       },
+       "evaluationTarget": {
+        "traceIds": [
+         "00000000000000000000000000000001",
+         "00000000000000000000000000000002",
+         "00000000000000000000000000000003",
+         "00000000000000000000000000000004",
+         "00000000000000000000000000000005",
+         "00000000000000000000000000000006",
+         "00000000000000000000000000000007",
+         "00000000000000000000000000000008",
+         "00000000000000000000000000000009",
+         "0000000000000000000000000000000a"
+        ]
+       }
+      }
+     },
+     {
+      "op": "Evaluate",
+      "params": {
+       "evaluatorId": "Builtin.Correctness",
+       "evaluationInput": {
+        "sessionSpans": [
+         {
+          "traceId": "00000000000000000000000000000001",
+          "spanId": "m00",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000002",
+          "spanId": "m01",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000003",
+          "spanId": "m02",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000004",
+          "spanId": "m03",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000005",
+          "spanId": "m04",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000006",
+          "spanId": "m05",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000007",
+          "spanId": "m06",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000008",
+          "spanId": "m07",
+          "attributes": {}
+         },
+         {
+          "traceId": "00000000000000000000000000000009",
+          "spanId": "m08",
+          "attributes": {}
+         },
+         {
+          "traceId": "0000000000000000000000000000000a",
+          "spanId": "m09",
+          "attributes": {}
+         },
+         {
+          "traceId": "0000000000000000000000000000000b",
+          "spanId": "m10",
+          "attributes": {}
+         },
+         {
+          "traceId": "0000000000000000000000000000000c",
+          "spanId": "m11",
+          "attributes": {}
+         }
+        ]
+       },
+       "evaluationTarget": {
+        "traceIds": [
+         "0000000000000000000000000000000b",
+         "0000000000000000000000000000000c"
+        ]
+       }
+      }
+     }
+    ],
+    "result": [
+     {
+      "scenarioId": "big",
+      "sessionId": "{session:big}",
+      "status": "COMPLETED",
+      "evaluatorResults": [
+       {
+        "evaluatorId": "Builtin.Correctness",
+        "results": [
+         {
+          "errorCode": "SDKError",
+          "errorMessage": "$any"
+         },
+         {
+          "evaluatorId": "Builtin.Correctness",
+          "targets": [
+           "0000000000000000000000000000000b",
+           "0000000000000000000000000000000c"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "R09",
+   "decisions": [
+    "V-25"
+   ],
+   "why": "a scenario whose collector returns no spans is COMPLETED with no evaluator results and no Evaluate call",
+   "dataset": [
+    {
+     "scenarioId": "quiet",
+     "turns": [
+      {
+       "input": "hi"
+      }
+     ]
+    }
+   ],
+   "evaluatorIds": [
+    "Builtin.Helpfulness"
+   ],
+   "levels": {
+    "Builtin.Helpfulness": "SESSION"
+   },
+   "spansByScenario": {
+    "quiet": []
+   },
+   "expect": {
+    "invocations": {
+     "quiet": [
+      "hi"
+     ]
+    },
+    "evaluateCalls": [],
+    "result": [
+     {
+      "scenarioId": "quiet",
+      "sessionId": "{session:quiet}",
+      "status": "COMPLETED",
+      "evaluatorResults": []
+     }
+    ]
+   }
   }
  ]
 }

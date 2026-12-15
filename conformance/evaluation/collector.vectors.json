@@ -1197,6 +1197,93 @@
      }
     ]
    }
+  },
+  {
+   "id": "K09",
+   "decisions": [
+    "V-37"
+   ],
+   "why": "Cancelled and Timeout are final like Failed: no further GetQueryResults calls for that query",
+   "args": {
+    "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+    "sessionId": "sess-1",
+    "startTime": "2026-01-01T00:00:00Z",
+    "endTime": "2026-01-01T00:10:00Z",
+    "maxWaitSeconds": 20,
+    "pollIntervalSeconds": 30
+   },
+   "responses": {
+    "StartQuery": [
+     {
+      "queryId": "q1"
+     },
+     {
+      "queryId": "q2"
+     }
+    ],
+    "GetQueryResults": [
+     {
+      "status": "Cancelled"
+     },
+     {
+      "status": "Timeout"
+     },
+     {
+      "status": "Complete",
+      "results": [
+       [
+        {
+         "field": "@timestamp",
+         "value": "2026-01-01 00:00:01.000"
+        },
+        {
+         "field": "@message",
+         "value": "{\"scope\": {\"name\": \"strands\"}, \"traceId\": \"t1\", \"spanId\": \"a\", \"endTimeUnixNano\": 300}"
+        }
+       ]
+      ],
+      "statistics": {
+       "recordsMatched": 1
+      }
+     }
+    ]
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "aws/spans",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q1"
+      }
+     },
+     {
+      "op": "StartQuery",
+      "params": {
+       "logGroupName": "/aws/bedrock-agentcore/runtimes/my-agent-DEFAULT",
+       "startTime": 1767225600,
+       "endTime": 1767226260,
+       "queryString": "fields @timestamp, @message\n| filter attributes.session.id = \"sess-1\"\n| filter ispresent(scope.name)\n| filter ispresent(traceId)\n| filter ispresent(spanId)\n| sort @timestamp asc"
+      }
+     },
+     {
+      "op": "GetQueryResults",
+      "params": {
+       "queryId": "q2"
+      }
+     }
+    ],
+    "sleeps": [],
+    "result": []
+   }
   }
  ]
 }

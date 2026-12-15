@@ -2279,6 +2279,9 @@
     "V-29"
    ],
    "why": "operations outside the allow-list are rejected (InvokeAgentRuntime)",
+   "langs": [
+    "python"
+   ],
    "method": "passthrough",
    "op": "InvokeAgentRuntime",
    "args": {
@@ -2368,6 +2371,9 @@
     "V-29"
    ],
    "why": "each client exposes only its own operations (Evaluate is not a DatasetClient operation)",
+   "langs": [
+    "python"
+   ],
    "method": "passthrough",
    "client": "DatasetClient",
    "op": "Evaluate",

@@ -1,6 +1,3 @@
-{#- Mirrors SIMULATION_GUIDELINES in AgentCoreEvaluationScenarioExecutor so local and service-side
-    simulations behave the same. Only "Conversation" and "Task Completion" differ: this simulator is a
-    multi-turn chat with a stop/message response, not one transcript prompt with an action/reason response. -#}
 # User Simulation Guidelines
 You are playing the role of a user interacting with an AI agent. Your goal is to simulate realistic customer
 interactions while following the scenario instructions.
@@ -34,7 +31,7 @@ Remember: Create a realistic, natural conversation while strictly following the 
 maintaining character consistency.
 
 <scenario>
-{% if scenario_description and scenario_description.strip() %}{{ scenario_description }}
+{% if scenario_description and scenario_description | trim %}{{ scenario_description }}
 
 {% endif %}{{ actor_profile }}
 </scenario>

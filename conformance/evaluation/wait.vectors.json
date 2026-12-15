@@ -89,7 +89,7 @@
    "decisions": [
     "V-16"
    ],
-   "why": "CREATE_FAILED -> Failed with status",
+   "why": "CREATE_FAILED -> Failed with status (GetEvaluator has no reason field)",
    "client": "EvaluationClient",
    "method": "createEvaluatorAndWait",
    "args": {
@@ -112,10 +112,7 @@
       "status": "CREATING"
      },
      {
-      "status": "CREATE_FAILED",
-      "statusReasons": [
-       "bad role"
-      ]
+      "status": "CREATE_FAILED"
      }
     ]
    },
@@ -939,9 +936,7 @@
     "GetDataset": [
      {
       "status": "UPDATE_FAILED",
-      "statusReasons": [
-       "bad row"
-      ]
+      "failureReason": "bad row"
      }
     ]
    },
@@ -1066,9 +1061,7 @@
      },
      {
       "status": "DELETE_FAILED",
-      "statusReasons": [
-       "in use"
-      ]
+      "failureReason": "in use"
      }
     ]
    },
@@ -1351,6 +1344,188 @@
     "sleeps": [],
     "error": "Failed",
     "status": "FAILED"
+   }
+  },
+  {
+   "id": "W22",
+   "decisions": [
+    "V-16"
+   ],
+   "why": "online config: ERROR is a failure status",
+   "client": "EvaluationClient",
+   "method": "createOnlineEvaluationConfigAndWait",
+   "args": {
+    "onlineEvaluationConfigName": "prod",
+    "samplingConfig": {
+     "samplingPercentage": 10
+    }
+   },
+   "responses": {
+    "CreateOnlineEvaluationConfig": [
+     {
+      "onlineEvaluationConfigId": "oc-1"
+     }
+    ],
+    "GetOnlineEvaluationConfig": [
+     {
+      "status": "CREATING"
+     },
+     {
+      "status": "ERROR",
+      "failureReason": "role revoked"
+     }
+    ]
+   },
+   "waitConfig": {
+    "maxWait": 30,
+    "pollInterval": 10
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "CreateOnlineEvaluationConfig",
+      "params": {
+       "onlineEvaluationConfigName": "prod",
+       "samplingConfig": {
+        "samplingPercentage": 10
+       }
+      }
+     },
+     {
+      "op": "GetOnlineEvaluationConfig",
+      "params": {
+       "onlineEvaluationConfigId": "oc-1"
+      }
+     },
+     {
+      "op": "GetOnlineEvaluationConfig",
+      "params": {
+       "onlineEvaluationConfigId": "oc-1"
+      }
+     }
+    ],
+    "sleeps": [
+     10
+    ],
+    "error": "Failed",
+    "status": "ERROR"
+   }
+  },
+  {
+   "id": "W23",
+   "decisions": [
+    "V-16"
+   ],
+   "why": "batch: DELETING while waiting for completion -> Failed",
+   "client": "EvaluationClient",
+   "method": "startBatchEvaluationAndWait",
+   "args": {
+    "batchEvaluationName": "nightly",
+    "evaluators": [
+     {
+      "evaluatorId": "Builtin.Helpfulness"
+     }
+    ]
+   },
+   "responses": {
+    "StartBatchEvaluation": [
+     {
+      "batchEvaluationId": "be-1"
+     }
+    ],
+    "GetBatchEvaluation": [
+     {
+      "status": "IN_PROGRESS"
+     },
+     {
+      "status": "DELETING"
+     }
+    ]
+   },
+   "waitConfig": {
+    "maxWait": 30,
+    "pollInterval": 10
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartBatchEvaluation",
+      "params": {
+       "batchEvaluationName": "nightly",
+       "evaluators": [
+        {
+         "evaluatorId": "Builtin.Helpfulness"
+        }
+       ]
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     },
+     {
+      "op": "GetBatchEvaluation",
+      "params": {
+       "batchEvaluationId": "be-1"
+      }
+     }
+    ],
+    "sleeps": [
+     10
+    ],
+    "error": "Failed",
+    "status": "DELETING"
+   }
+  },
+  {
+   "id": "W24",
+   "decisions": [
+    "V-16"
+   ],
+   "why": "recommendation: DELETING while waiting for completion -> Failed",
+   "client": "RecommendationClient",
+   "method": "startRecommendationAndWait",
+   "args": {
+    "name": "prompt-rec",
+    "type": "SYSTEM_PROMPT_RECOMMENDATION"
+   },
+   "responses": {
+    "StartRecommendation": [
+     {
+      "recommendationId": "r-1"
+     }
+    ],
+    "GetRecommendation": [
+     {
+      "status": "DELETING"
+     }
+    ]
+   },
+   "waitConfig": {
+    "maxWait": 30,
+    "pollInterval": 10
+   },
+   "expect": {
+    "calls": [
+     {
+      "op": "StartRecommendation",
+      "params": {
+       "name": "prompt-rec",
+       "type": "SYSTEM_PROMPT_RECOMMENDATION"
+      }
+     },
+     {
+      "op": "GetRecommendation",
+      "params": {
+       "recommendationId": "r-1"
+      }
+     }
+    ],
+    "sleeps": [],
+    "error": "Failed",
+    "status": "DELETING"
    }
   }
  ]

@@ -1,6 +1,6 @@
 """Hand-specified tests for span collection, datasets, scenario execution and the batch runner.
 
-Expected values are written from spec/evaluation.md and spec/evaluation.data.json, NOT recorded from an SDK.
+Expected values are written from spec/evaluation/*.md and spec/evaluation/data.json, NOT recorded from an SDK.
 The only exception is the built-in simulator prompt, rendered here from the spec's own template file.
 Each test lists the decisions (V-xx) it checks. Fake semantics are described in conformance/README.md.
 
@@ -9,8 +9,8 @@ Run from python-sdk/ (needs jinja2):  uv run python ../conformance/evaluation/to
 import json, pathlib
 
 OUT = pathlib.Path(__file__).parents[1]
-SPEC = pathlib.Path(__file__).parents[3] / "spec"
-DATA = json.loads((SPEC / "evaluation.data.json").read_text())
+SPEC = pathlib.Path(__file__).parents[3] / "spec" / "evaluation"
+DATA = json.loads((SPEC / "data.json").read_text())
 COL, DS, SC, BR = DATA["collector"], DATA["datasets"], DATA["scenarios"], DATA["batchRunner"]
 compact = lambda x: json.dumps(x, separators=(",", ":"), ensure_ascii=False)  # V-57
 
@@ -66,6 +66,9 @@ k(["V-38"], "never any spans: stop when the next wait would pass maxWait, and re
 k(["V-39"], "quotes and backslashes in the session id are escaped in the query",
   {**A, "sessionId": 'a"b\\c'}, {**two, "GetQueryResults": [done(S1), done()]},
   {"calls": [SQ(COL["spansLogGroup"], 'a\\"b\\\\c'), GQ("q1"), SQ(LG, 'a\\"b\\\\c'), GQ("q2")], "sleeps": [], "result": [S1]})
+k(["V-37"], "Cancelled and Timeout are final like Failed: no further GetQueryResults calls for that query",
+  {**A, "maxWaitSeconds": 20}, {**two, "GetQueryResults": [{"status": "Cancelled"}, {"status": "Timeout"}, done(S1)]},
+  {"calls": [SQ(COL["spansLogGroup"]), GQ("q1"), SQ(LG), GQ("q2")], "sleeps": [], "result": []})
 
 # ---------------------------------------------------------------- datasets
 D = []
@@ -106,6 +109,11 @@ dsvc(["V-43"], "no downloadUrl -> InvalidDataset, nothing downloaded", {"dataset
      {"calls": [{"op": "GetDataset", "params": {"datasetId": "ds-1"}}], "downloads": [], "error": "InvalidDataset"})
 dsvc(["V-43"], "download fails -> DownloadFailed", {"datasetId": "ds-1"}, {"GetDataset": [{"datasetId": "ds-1", "downloadUrl": URL}]}, {URL: {"status": 403}},
      {"calls": [{"op": "GetDataset", "params": {"datasetId": "ds-1"}}], "downloads": [URL], "error": "DownloadFailed"})
+
+for why, content in (("text that isn't JSON", "{not json"), ("no scenarios key", json.dumps({"items": []})),
+                     ("turns is null", json.dumps({"scenarios": [{"scenario_id": "x", "turns": None}]})),
+                     ("a turn without input", json.dumps({"scenarios": [{"scenario_id": "x", "turns": [{"expected_response": "a"}]}]}))):
+    dfile(["V-42"], f"{why} -> InvalidDataset", "json", content, {"error": "InvalidDataset"})
 
 # ---------------------------------------------------------------- scenario execution
 S = []
@@ -171,7 +179,7 @@ import jinja2
 tmpl_text = (SPEC / SC["builtInPromptFile"]).read_text()
 env = jinja2.Environment(autoescape=False, keep_trailing_newline=True)
 render = lambda **kw: env.from_string(tmpl_text).render(**kw)
-s(["V-51"], "the SDK ships the spec's built-in simulator prompt unchanged", "promptFile", {"text": tmpl_text})
+s(["V-51", "V-67"], "the SDK ships the spec's built-in simulator prompt unchanged (portable template syntax)", "promptFile", {"text": tmpl_text})
 s(["V-51"], "built-in prompt: actor profile as compact JSON, scenario description first", "prompt",
   {"prompt": render(actor_profile=compact(AP), scenario_description="rebooking", output_schema=None)},
   actorProfile=AP, scenarioDescription="rebooking")
@@ -184,6 +192,10 @@ s(["V-51"], "custom prompt template gets actor_profile as an object with traits,
 
 s(["V-51"], "printing actor_profile in a custom template gives its compact JSON, as in the built-in prompt", "prompt",
   {"prompt": f"profile={compact(AP)}"}, actorProfile=AP, scenarioDescription="", customTemplate="profile={{ actor_profile }}")
+s(["V-49", "V-57"], "every non-string agent output (list, number, bool, null) reaches the actor as compact JSON, never a language's own printing", "simulated",
+  {"actorCalls": [{"act": compact(["a", 1.5, True, None])}]},
+  scenario=SIM("list", actorProfile=AP, input="q", maxTurns=1), agentReplies=[["a", 1.5, True, None]],
+  actor={"acts": [{"message": None, "stop": True, "stopReason": "goal_completed"}]})
 for v in S:  # scenario results carry the fake clock's first two readings
     if v["kind"] in ("predefined", "simulated") and "result" in v["expect"]:
         v["expect"]["result"].update(startTime=iso(0), endTime=iso(1))

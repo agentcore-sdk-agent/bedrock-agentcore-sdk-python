@@ -4,15 +4,23 @@ Usage: python3 conformance/check_spec.py AREA [AREA ...] [--fix-tests]      e.g.
 
 --fix-tests rewrites each decision's "**Tests:**" line from the tests, then checks.
 
-For spec/AREA.md, spec/AREA.data.json and conformance/AREA/*.vectors.json it checks that:
+For spec/AREA/*.md, spec/AREA/data.json and conformance/AREA/*.vectors.json it checks that:
   - the data file is valid JSON;
-  - decision ids in AREA.md are unique, and each decision has a "**Tests:**" line;
-  - test ids are unique, and every test lists at least one decision that exists in AREA.md;
+  - decision ids are unique across the area's Markdown files;
+  - each decision has a "**Status:**" line (accepted, proposed or question) and a "**Tests:**" line;
+  - test ids are unique, and every test lists at least one decision that exists;
   - each decision's "**Tests:**" line names exactly the tests that list that decision.
+A decision that can't be checked by a shared test says so with "**Tests:** none (<reason>)".
 """
 import json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+STATUSES = {"accepted", "proposed", "question"}
+HEADING = re.compile(r"#{2,4} (V-\d+)\b")
+
+
+def spec_files(area):
+    return sorted((ROOT / "spec" / area).glob("*.md"))
 
 
 def tagged_tests(area):
@@ -25,36 +33,55 @@ def tagged_tests(area):
 
 
 def fix_tests(area):
-    md_path, tagged, current, out = ROOT / "spec" / f"{area}.md", tagged_tests(area), None, []
-    for line in md_path.read_text().splitlines(keepends=True):
-        if m := re.match(r"#{2,4} (V-\d+)\b", line):
-            current = m.group(1)
-        elif line.startswith("**Tests:**") and current:
-            line = f"**Tests:** {', '.join(tagged.get(current, [])) or '-'}\n"
-        out.append(line)
-    md_path.write_text("".join(out))
+    tagged = tagged_tests(area)
+    for md_path in spec_files(area):
+        current, out = None, []
+        for line in md_path.read_text().splitlines(keepends=True):
+            if m := HEADING.match(line):
+                current = m.group(1)
+            elif line.startswith("**Tests:**") and current:
+                tests = tagged.get(current, [])
+                if tests or not line.startswith("**Tests:** none"):
+                    line = f"**Tests:** {', '.join(tests) or '-'}\n"
+            out.append(line)
+        md_path.write_text("".join(out))
 
 
 def check(area):
     problems = []
-    md_path, data_path = ROOT / "spec" / f"{area}.md", ROOT / "spec" / f"{area}.data.json"
+    data_path = ROOT / "spec" / area / "data.json"
     try:
         json.loads(data_path.read_text())
     except (OSError, ValueError) as e:
         problems.append(f"{data_path.relative_to(ROOT)}: {e}")
 
-    listed, current = {}, None  # decision id -> tests named on its Tests: line (None until seen)
-    for n, line in enumerate(md_path.read_text().splitlines(), 1):
-        if m := re.match(r"#{2,4} (V-\d+)\b", line):
-            current = m.group(1)
-            if current in listed:
-                problems.append(f"{area}.md:{n}: decision {current} defined twice")
-            listed[current] = None
-        elif line.startswith("**Tests:**") and current:
-            listed[current] = {t.strip() for t in line.split("**Tests:**", 1)[1].split(",") if t.strip() not in ("", "-")}
+    listed, status, untestable, where = {}, {}, set(), {}  # decision id -> tests on its Tests: line
+    for md_path in spec_files(area):
+        current = None
+        for n, line in enumerate(md_path.read_text().splitlines(), 1):
+            loc = f"{md_path.relative_to(ROOT)}:{n}"
+            if m := HEADING.match(line):
+                current = m.group(1)
+                if current in listed:
+                    problems.append(f"{loc}: decision {current} defined twice (first at {where[current]})")
+                listed[current], where[current] = None, loc
+            elif line.startswith("**Status:**") and current:
+                status[current] = line.split("**Status:**", 1)[1].strip().split()[0].rstrip(".,;:") if line.split("**Status:**", 1)[1].strip() else ""
+                if status[current] not in STATUSES:
+                    problems.append(f"{loc}: {current} status '{status[current]}' is not one of {sorted(STATUSES)}")
+            elif line.startswith("**Tests:**") and current:
+                rest = line.split("**Tests:**", 1)[1].strip()
+                if rest.startswith("none"):
+                    untestable.add(current)
+                    rest = ""
+                listed[current] = {t.strip() for t in rest.split(",") if t.strip() not in ("", "-")}
+    if not listed:
+        problems.append(f"spec/{area}/: no decisions found")
     for d, tests in listed.items():
         if tests is None:
-            problems.append(f"{area}.md: {d} has no **Tests:** line")
+            problems.append(f"{where[d]}: {d} has no **Tests:** line")
+        if d not in status:
+            problems.append(f"{where[d]}: {d} has no **Status:** line")
 
     tagged, seen = {}, set()  # decision id -> tests that list it
     for path in sorted((ROOT / "conformance" / area).glob("*.vectors.json")):
@@ -67,22 +94,25 @@ def check(area):
                 problems.append(f"{path.name}: {tid} lists no decisions")
             for d in v.get("decisions", []):
                 if d not in listed:
-                    problems.append(f"{path.name}: {tid} lists {d}, which isn't in {area}.md")
+                    problems.append(f"{path.name}: {tid} lists {d}, which isn't in spec/{area}/")
                 tagged.setdefault(d, set()).add(tid)
 
     for d, tests in listed.items():
         if tests is None:
             continue
         actual = tagged.get(d, set())
-        if not actual:
-            problems.append(f"{area}.md: {d} has no tests")
-        if tests != actual:
+        if not actual and d not in untestable:
+            problems.append(f"{where[d]}: {d} has no tests (say '**Tests:** none (<reason>)' if none can exist)")
+        if actual and d in untestable:
+            problems.append(f"{where[d]}: {d} says none but is tested by {', '.join(sorted(actual))}")
+        if tests != actual and not (d in untestable and not actual):
             missing, extra = sorted(actual - tests), sorted(tests - actual)
-            problems.append(f"{area}.md: {d} **Tests:** line is out of date"
+            problems.append(f"{where[d]}: {d} **Tests:** line is out of date"
                             + (f"; add {', '.join(missing)}" if missing else "")
                             + (f"; remove {', '.join(extra)}" if extra else ""))
 
-    print(f"{area}: {len(listed)} decisions, {len(seen)} tests, {len(problems)} problems")
+    counts = {s: sum(1 for d in listed if status.get(d) == s) for s in sorted(STATUSES)}
+    print(f"{area}: {len(listed)} decisions ({', '.join(f'{n} {s}' for s, n in counts.items())}), {len(seen)} tests, {len(problems)} problems")
     for p in problems:
         print(f"  {p}")
     return not problems

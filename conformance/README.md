@@ -2,14 +2,18 @@
 
 Tests that every SDK must pass, written once as data. The behaviour they check is defined in [`../spec/`](../spec/):
 
-- `spec/<area>.md`: the rules, as numbered decisions (`V-01`, …) with the reason for each. This is the file to read and review.
-- `spec/<area>.data.json`: the values the rules refer to (limits, queries, operation lists, waiter statuses, error kinds, defaults). The test generators read it.
+- `spec/<area>/*.md`: the rules, as numbered decisions (`V-01`, …), each with a status. Start with `spec/<area>/README.md`.
+- `spec/<area>/data.json`: the values the rules refer to (limits, queries, operation lists, waiter statuses, error kinds, defaults). The test generators read it.
 
 ```
-spec/
-├── evaluation.md                    # Evaluation rules (decisions)
-├── evaluation.data.json             # Evaluation values
-└── evaluation.simulator-prompt.j2   # the simulated actor's built-in prompt, shipped unchanged by every SDK
+spec/evaluation/
+├── README.md            # scope, layers, conventions, decision format
+├── types.md             # types, error kinds, dependency interfaces
+├── core.md              # pure functions
+├── workflows.md         # loops, waits and calls over the dependency interfaces
+├── api.md               # public classes, pass-through operations, region, endpoints, user agent
+├── data.json            # values
+└── simulator-prompt.j2  # the simulated actor's built-in prompt, shipped unchanged by every SDK
 conformance/
 ├── check_spec.py                    # checks that a spec and its tests agree (runs in CI)
 ├── evaluation/
@@ -20,21 +24,21 @@ conformance/
     └── python/evaluation.py
 ```
 
-Every test lists the decisions it checks in `decisions`, and every decision in the Markdown ends with a `**Tests:**` line naming its tests. `python3 conformance/check_spec.py evaluation` fails if a test has no decision, names one that doesn't exist, a decision has no tests, or a `**Tests:**` line is out of date; `--fix-tests` rewrites those lines.
+Every test lists the decisions it checks in `decisions`, and every decision in the Markdown ends with a `**Tests:**` line naming its tests. `python3 conformance/check_spec.py evaluation` fails if a test has no decision, names one that doesn't exist, a decision has no status or no tests (unless it says `none (<reason>)`), or a `**Tests:**` line is out of date; `--fix-tests` rewrites those lines.
 
 ## Evaluation
 
-| Suite | Tests | What it checks | Spec section |
+| Suite | Tests | What it checks | Spec |
 |---|---|---|---|
-| `adot` | 22 | Converting agent traces (Strands spans) to ADOT documents | 2 |
-| `client` | 23 | `EvaluationClient.run` requests and results; pass-through calls on all three clients | 3, 5 |
-| `wait` | 21 | The "…AndWait" helpers of all three clients | 5 |
-| `code_evaluator` | 11 | The code-based evaluator's Lambda contract | 6 |
-| `runner` | 7 | The on-demand dataset runner | 9 |
-| `collector` | 8 | Collecting spans from CloudWatch Logs | 4 |
-| `dataset` | 14 | Dataset files and datasets from the dataset service | 7 |
-| `scenario` | 17 | Running predefined and simulated scenarios, the simulated actor and its prompt | 8 |
-| `batch` | 24 | The batch evaluation runner | 10 |
+| `adot` | 23 | Converting agent traces (Strands spans) to ADOT documents | core 1 |
+| `client` | 23 | `EvaluationClient.run` requests and results; pass-through calls on all three clients | core 2, workflows 1, api |
+| `wait` | 24 | The "…AndWait" helpers of all three clients | workflows 3 |
+| `code_evaluator` | 11 | The code-based evaluator's Lambda contract | core 4 |
+| `runner` | 9 | The on-demand dataset runner | workflows 6 |
+| `collector` | 9 | Collecting spans from CloudWatch Logs | workflows 2 |
+| `dataset` | 18 | Dataset files and datasets from the dataset service | core 3, workflows 4 |
+| `scenario` | 18 | Running predefined and simulated scenarios, the simulated actor and its prompt | core 6, workflows 5 |
+| `batch` | 24 | The batch evaluation runner | core 5, workflows 7 |
 
 Run against the Python SDK, from `python-sdk/`:
 
@@ -43,19 +47,36 @@ uv run python ../conformance/runners/python/evaluation.py > /tmp/evaluation-resu
 uv run python ../conformance/evaluation/check.py "Python SDK" /tmp/evaluation-results.json
 ```
 
-Today the Python SDK passes 136 of 147. The 11 failures are places where the spec decides differently from current Python:
+## SDK status
 
-| Test | Decision | Behaviour today |
+The spec says what every SDK must do; this section says where each SDK is today. A failing test is a place where that SDK differs from the spec, and is fixed in the SDK, not in the test.
+
+| SDK | Result |
+|---|---|
+| Python | 138 of 159 pass |
+| TypeScript | no Evaluation support yet |
+| Rust | no Evaluation support yet |
+
+Python's 21 failures:
+
+| Tests | Decision | Python today |
 |---|---|---|
-| C15 | V-11 | A failed evaluator lookup silently falls back to the SESSION level |
-| C19 | V-23 | `list_dataset_generations` can't be called |
-| W06 | V-16 | The timeout message order varies between runs |
-| E11 | V-20 | Success responses include `null` error fields |
+| C15 | V-11 | A failed evaluator lookup silently falls back to the SESSION level, and the fallback is cached |
+| C19 | V-23 | The allow-list has the typo `list_dataset_generation`, so `list_dataset_generations` can't be called |
+| W06 | V-16 | A multi-status timeout message prints a set, so its order varies between runs |
+| W22 | V-16 | Online evaluation config waiters don't treat `ERROR` as a failure, so they wait until the timeout |
+| W23, W24 | V-16 | Batch evaluation and recommendation waiters don't treat `DELETING` as a failure |
+| E11 | V-20 | Success responses include `null` error fields (`model_dump()`) |
+| R09 | V-25 | The on-demand runner calls `Evaluate` with no spans when a scenario's collector returns none |
 | K08 | V-39 | The session id goes into the CloudWatch query unescaped |
-| D10 | V-42 | A scenario without `scenario_id` raises `KeyError` |
-| S07, B02 | V-57 | Structured values become JSON with spaces and `\u` escapes |
-| S16, S17 | V-51 | A custom actor prompt gets `actor_goal`, printed as a Python dict |
+| K09 | V-37 | `Cancelled` and `Timeout` query statuses keep being polled until attempts run out |
+| D10, D16, D17, D18 | V-42 | A missing `scenario_id`, a missing `scenarios` key, `turns: null` and a turn without `input` raise `KeyError` or `TypeError` |
+| S07, S18, B02 | V-57 | Structured values become JSON with spaces and `\u` escapes; lists, numbers, booleans and `null` are printed with `str()` |
+| S13 | V-51, V-67 | The shipped template uses `.strip()` (Jinja2-only) and has a leading comment; it should be `spec/evaluation/simulator-prompt.j2` |
+| S16, S17 | V-51 | A custom actor prompt gets `actor_goal` instead of `goal`, printed as a Python dict |
 | B08 | V-58 | Batch sessions and failures are listed in completion order |
+
+Decisions with status `question` (V-06, V-07, V-08, V-19) record the current behaviour pending answers from the service team; their tests may change when those are answered.
 
 The TypeScript and Rust SDKs have no Evaluation support yet, so they have no runner. When an SDK adds it, add `runners/<lang>/evaluation.*` following the contract below, and run `check.py` with `--lang ts` or `--lang rust`.
 
@@ -71,7 +92,7 @@ A runner reads every `evaluation/<suite>.vectors.json`, drives the SDK's **publi
 
 Outputs are compared in a neutral form, so they don't depend on a language's naming:
 
-- **SDK objects** (results, parsed datasets, parsed Lambda events): camelCase field names as in the spec's API surface, with unset fields left out. A scenario in a dataset has `"type": "predefined"` or `"simulated"`.
+- **SDK objects** (results, parsed datasets, parsed Lambda events): camelCase field names as in `spec/evaluation/types.md`, with unset fields left out. A scenario in a dataset has `"type": "predefined"` or `"simulated"`.
 - **Service calls**: `{"op": "<Operation>", "params": {<request, wire names>}}`, in call order. Timestamps in requests are ISO-8601 UTC strings (`2026-01-01T00:00:03Z`), except CloudWatch Logs `startTime`/`endTime`, which are epoch seconds.
 - **Generated session ids** (`<scenarioId>-<uuid4>`) are written as `{session:<scenarioId>}` everywhere they appear.
 - **Errors**: `{"error": "<kind>"}` with a kind from `errors` in the data file; `ServiceError:<Code>` for AWS errors; `Timeout` adds `message`; `Failed` adds `status`.
@@ -95,5 +116,5 @@ Outputs are compared in a neutral form, so they don't depend on a language's nam
 ## Rules
 
 - Don't edit a test to make an SDK pass. Change the spec first, with a decision, then the test.
-- To change behaviour: edit the decision in `spec/<area>.md` (and the value in `spec/<area>.data.json` if it changes), regenerate the tests with `tools/build_*_vectors.py` from `python-sdk/`, run `check_spec.py --fix-tests`, then each SDK's runner.
-- Expected values are written by hand from the spec, except the `adot` suite's, which were recorded from the Python SDK and reviewed against V-01 to V-08 and V-32 to V-33, and the built-in prompt text, which is rendered from the spec's own template.
+- To change behaviour: edit the decision in `spec/<area>/*.md` (and the value in `spec/<area>/data.json` if it changes), regenerate the tests with `tools/build_*_vectors.py` from `python-sdk/`, run `check_spec.py --fix-tests`, then each SDK's runner.
+- Expected values are written by hand from the spec, except the `adot` suite's, which were recorded from the Python SDK and reviewed against core.md section 1, and the built-in prompt text, which is rendered from the spec's own template.
