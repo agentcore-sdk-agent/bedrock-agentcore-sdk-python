@@ -6,7 +6,7 @@ Behaviour over time, written against the dependency interfaces in [types.md](typ
 
 `run(evaluatorIds, sessionId, agentId?, logGroupName?, traceId?, referenceInputs?, lookBackTime?) → EvaluationResult[]`. `lookBackTime` is a duration (a `timedelta` in Python, seconds as a number in TypeScript).
 
-1. Choose the log group (V-24).
+1. Check `lookBackTime` (V-73) and choose the log group (V-24).
 2. Read `t = Clock.now()` once. Get a collector from `SpanCollectorFactory.create(logGroup, collector.runDefaults.maxWaitSeconds, collector.runDefaults.pollIntervalSeconds)` and call `collect(sessionId, t − lookBackTime, t)`, with `lookBackTime` defaulting to `constants.runLookBackSeconds` (V-38).
 3. For each evaluator in order: look up its level (V-12), plan its requests (core 2), and call `Evaluate` for each, in order.
 4. Return every request's results (V-28), in request order.
@@ -14,8 +14,16 @@ Behaviour over time, written against the dependency interfaces in [types.md](typ
 ### V-24: Where spans come from
 
 **Status:** accepted
-**Rule:** An explicit `logGroupName` is used as given. Otherwise the log group is `constants.logGroupTemplate` with `agentId` filled in. With neither, `InvalidArgument` before any call.
-**Tests:** C01, C02, C03, C29
+**Rule:** An explicit `logGroupName` is used as given. Otherwise the log group is `constants.logGroupTemplate` with `agentId` filled in. With neither, `InvalidArgument` before any call. An empty string counts as not given, for both (as for `traceId`, V-26).
+**Why:** An unset environment variable read as `""` would otherwise query a log group named `""` or `/aws/bedrock-agentcore/runtimes/-DEFAULT`; the collector logs the service error, and `run` returns `[]` after its whole wait.
+**Tests:** C01, C02, C03, C29, C66, C67
+
+### V-73: The look-back window
+
+**Status:** accepted
+**Rule:** `lookBackTime`, when given, must be a positive duration: in TypeScript a finite number of seconds greater than 0, in Python a `timedelta` greater than zero. Anything else is `InvalidArgument`, before any call.
+**Why:** Zero, a negative or a `NaN` window sends a `StartQuery` the service rejects; the collector logs that (V-37), so `run` would wait out its poll window and return `[]`.
+**Tests:** C68, C69, C70
 
 ### V-25: No spans, no calls
 
@@ -26,8 +34,9 @@ Behaviour over time, written against the dependency interfaces in [types.md](typ
 ### V-12: Level lookup
 
 **Status:** accepted
-**Rule:** An evaluator's level is `GetEvaluator(evaluatorId).level`, looked up once per client or runner instance and then reused, across `run` calls and `getEvaluatorLevel`. Only levels in `constants.levels` are remembered; a failed lookup or an unknown level isn't, so a later call looks it up again. Concurrent scenarios may look up the same evaluator more than once.
-**Tests:** C10, R13
+**Rule:** An evaluator's level is `GetEvaluator(evaluatorId).level`, looked up once per client or runner instance and then reused, across `run` calls and `getEvaluatorLevel`. Only levels in `constants.levels` are remembered; a failed lookup or an unknown level isn't, so a later call looks it up again. Concurrent scenarios may look up the same evaluator more than once. A successful `UpdateEvaluator` or `DeleteEvaluator` made through the same client (directly or by a waiter) forgets that evaluator's remembered level, so the next use looks it up again.
+**Why:** `UpdateEvaluator` can change `level`; without this, a client that updates an evaluator keeps planning requests at the old level.
+**Tests:** C10, C71, C72, R13
 
 ### V-11: Level lookup failures
 
@@ -64,6 +73,13 @@ Behaviour over time, written against the dependency interfaces in [types.md](typ
 **Status:** accepted
 **Rule:** After `StartQuery`, call `GetQueryResults` with its `queryId` up to `collector.queryPolling.maxAttempts` times. `Complete` → the rows. `Failed`, `Cancelled` or `Timeout` → no spans from that log group. Any other status → sleep the current backoff, which starts at `initialBackoffSeconds` and doubles after each sleep up to `maxBackoffSeconds`; then, if fewer than `maxAttempts` calls have been made, call again. So a query that never finishes gives `maxAttempts` calls and `maxAttempts` sleeps. Running out of attempts, or a `ServiceError` from either call, also means no spans from that log group, and is logged, not raised.
 **Tests:** K03, K04, K05, K10
+
+### V-74: Stopping a query that never finishes
+
+**Status:** question
+**Rule:** When V-37 gives up on a query after `maxAttempts` calls, the SDK doesn't call `StopQuery`; the query keeps running on the service until it finishes or times out.
+**Question:** An abandoned query still counts against the account's concurrent Logs Insights query limit, so a busy account could get `LimitExceededException` on later queries (logged, read as no spans). Should the SDK call `StopQuery` (and ignore its errors) when it gives up, and should query polling also stop at the collector's `maxWaitSeconds` deadline? Neither SDK does today.
+**Tests:** none (no SDK behaviour to test until this is decided)
 
 ### V-38: Waiting for spans to arrive
 

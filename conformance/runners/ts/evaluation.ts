@@ -56,6 +56,19 @@ async function runClient(v: Obj): Promise<Obj> {
     }
     return { ...out, calls: fake.calls }
   }
+  if (v.method === 'steps') {
+    const client = newClient(v.client, fake, clock)
+    try {
+      let result: unknown
+      for (const step of v.steps) {
+        result = step.method === 'getEvaluatorLevel' ? await client.getEvaluatorLevel(step.evaluatorId) : await client[lowerCamel(step.op)](step.args)
+      }
+      out = { result }
+    } catch (e) {
+      out = errorOut(e)
+    }
+    return { ...out, calls: fake.calls }
+  }
   const seen: Obj = {}
   const spanCollectorFactory = {
     create(logGroupName: string, maxWaitSeconds: number, pollIntervalSeconds: number) {
