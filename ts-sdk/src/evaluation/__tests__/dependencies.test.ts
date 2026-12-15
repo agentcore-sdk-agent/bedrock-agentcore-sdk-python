@@ -57,7 +57,7 @@ describe('fetchHttpGetter', () => {
     const body = await fetchHttpGetter.get('https://example.com/data.jsonl')
 
     expect(new globalThis.TextDecoder().decode(body)).toBe('{"a":1}')
-    expect(fetch).toHaveBeenCalledWith('https://example.com/data.jsonl')
+    expect(fetch).toHaveBeenCalledWith('https://example.com/data.jsonl', { signal: expect.any(AbortSignal) })
   })
 
   it('raises on a non-2xx status', async () => {
@@ -71,5 +71,16 @@ describe('fetchHttpGetter', () => {
     vi.stubGlobal('fetch', async () => Promise.reject(failure))
 
     await expect(fetchHttpGetter.get('https://example.com/x')).rejects.toBe(failure)
+  })
+
+  it('aborts after 60 seconds', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    const reason = new Error('timed out')
+    timeout.mockReturnValue(AbortSignal.abort(reason))
+    vi.stubGlobal('fetch', async (_url: string, init: { signal: AbortSignal }) => Promise.reject(init.signal.reason))
+
+    await expect(fetchHttpGetter.get('https://example.com/x')).rejects.toBe(reason)
+    expect(timeout).toHaveBeenCalledWith(60_000)
+    timeout.mockRestore()
   })
 })

@@ -111,12 +111,14 @@ export const defaultRandom: Random = {
   uuid: () => randomUUID(),
 }
 
+const HTTP_GET_TIMEOUT_MS = 60_000
+
 /**
- * Plain HTTP GET through `fetch`, without AWS signing.
+ * Plain HTTP GET through `fetch`, without AWS signing. Aborts after 60 seconds, body included.
  */
 export const fetchHttpGetter: HttpGetter = {
   async get(url) {
-    const response = await globalThis.fetch(url)
+    const response = await globalThis.fetch(url, { signal: AbortSignal.timeout(HTTP_GET_TIMEOUT_MS) })
     if (!response.ok) {
       throw new Error(`HTTP GET failed with status ${response.status}`)
     }
