@@ -88,8 +88,8 @@ export async function runWaiter(
       throw new EvaluationError(
         'Timeout',
         message
-          .replace('{statuses}', success.join(WAITER_MESSAGES.statusJoin))
-          .replace('{maxWait}', JSON.stringify(maxWait))
+          .replace('{statuses}', () => success.join(WAITER_MESSAGES.statusJoin))
+          .replace('{maxWait}', () => JSON.stringify(maxWait))
       )
     }
     await clock.sleep(pollInterval)

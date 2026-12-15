@@ -32,7 +32,8 @@ export interface CloudWatchAgentSpanCollectorOptions extends AwsSdkCallerOptions
   pollIntervalSeconds?: number
 
   /**
-   * Makes the CloudWatch Logs calls. Defaults to an {@link AwsSdkCaller} built from the other options.
+   * Makes the CloudWatch Logs calls. Defaults to the AWS SDK client; when given, `region`, `credentialsProvider`
+   * and `clientConfig` are unused.
    */
   awsCaller?: AwsCaller
 
@@ -44,7 +45,7 @@ export interface CloudWatchAgentSpanCollectorOptions extends AwsSdkCallerOptions
 
 type Row = { field?: string; value?: string }[]
 
-const UNFINISHED_STATUSES = ['Failed', 'Cancelled', 'Timeout']
+const FAILED_QUERY_STATUSES = ['Failed', 'Cancelled', 'Timeout']
 
 /**
  * Collects a session's spans from `aws/spans` and the agent's log group with CloudWatch Logs Insights queries,
@@ -83,7 +84,8 @@ export class CloudWatchAgentSpanCollector implements SpanCollector {
    * @returns The spans sorted by end time, or none if none arrived in time
    */
   async collect(sessionId: string, startTime: Date, endTime: Date): Promise<SpanDocument[]> {
-    const queryString = COLLECTOR.query.replace('{sessionId}', sessionId.replace(/\\/g, '\\\\').replace(/"/g, '\\"'))
+    const escaped = sessionId.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    const queryString = COLLECTOR.query.replace('{sessionId}', () => escaped)
     const start = this._clock.monotonic()
     for (;;) {
       const spans: SpanDocument[] = []
@@ -116,7 +118,7 @@ export class CloudWatchAgentSpanCollector implements SpanCollector {
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         const response = await this._caller.call('logs', 'GetQueryResults', { queryId })
         if (response.status === 'Complete') return spansOf(logGroupName, response)
-        if (UNFINISHED_STATUSES.includes(response.status as string)) return []
+        if (FAILED_QUERY_STATUSES.includes(response.status as string)) return []
         await this._clock.sleep(backoff)
         backoff = Math.min(backoff * 2, maxBackoffSeconds)
       }

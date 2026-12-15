@@ -60,6 +60,17 @@ describe('CloudWatchAgentSpanCollector', () => {
     expect(caller.calls[0]!.params.queryString).toContain('filter attributes.session.id = "a\\"b\\\\c"')
   })
 
+  it('puts a session id with $ patterns into the query literally', async () => {
+    const { instance, caller } = collector({
+      StartQuery: [{ queryId: 'q' }],
+      GetQueryResults: [complete('{"spanId": "a"}')],
+    })
+
+    await instance.collect("a$'b$&c$$", START, END)
+
+    expect(caller.calls[0]!.params.queryString).toContain('\n| filter attributes.session.id = "a$\'b$&c$$"\n')
+  })
+
   it('skips rows whose message is not a JSON object', async () => {
     const { instance } = collector({
       StartQuery: [{ queryId: 'q' }],

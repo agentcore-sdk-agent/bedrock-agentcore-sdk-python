@@ -4,6 +4,7 @@
 
 import type * as dp from '@aws-sdk/client-bedrock-agentcore'
 import type * as cp from '@aws-sdk/client-bedrock-agentcore-control'
+import type { UserAgent } from '@aws-sdk/types'
 
 import { AwsSdkCaller, evaluationUserAgent } from './aws-caller.js'
 import { cloudWatchSpanCollectorFactory } from './collector.js'
@@ -15,7 +16,7 @@ import { runWaiter } from './waiter.js'
 
 import type { AwsSdkCallerOptions } from './aws-caller.js'
 import type { AwsCaller, AwsService, Clock, SpanCollectorFactory } from './dependencies.js'
-import type { EvaluationResult, Level, ReferenceInputs, WaitConfig } from './types.js'
+import type { EvaluateRequest, EvaluationResult, Level, ReferenceInputs, WaitConfig } from './types.js'
 
 /**
  * Options for {@link EvaluationClient}, {@link DatasetClient} and {@link RecommendationClient}.
@@ -27,7 +28,8 @@ export interface ServiceClientOptions extends AwsSdkCallerOptions {
   integrationSource?: string
 
   /**
-   * Makes the service calls. Defaults to an {@link AwsSdkCaller} built from the other options.
+   * Makes the service calls. Defaults to the AWS SDK clients; when given, `region`, `credentialsProvider`,
+   * `clientConfig` and `integrationSource` are unused.
    */
   awsCaller?: AwsCaller
 
@@ -55,7 +57,7 @@ export interface RunParams {
   /**
    * Evaluators to run, in order.
    */
-  evaluatorIds: string[]
+  evaluatorIds: readonly string[]
 
   /**
    * Session to evaluate.
@@ -88,8 +90,6 @@ export interface RunParams {
   lookBackTime?: number
 }
 
-type Output<T> = Omit<T, '$metadata'>
-
 const SERVICE_OF: Record<string, AwsService> = Object.fromEntries(
   Object.values(PASSTHROUGH).flatMap((services) =>
     Object.entries<readonly string[]>(services).flatMap(([service, operations]) =>
@@ -97,6 +97,15 @@ const SERVICE_OF: Record<string, AwsService> = Object.fromEntries(
     )
   )
 )
+
+function withUserAgent(
+  clientConfig: AwsSdkCallerOptions['clientConfig'] = {},
+  integrationSource?: string
+): NonNullable<AwsSdkCallerOptions['clientConfig']> {
+  const theirs = clientConfig.customUserAgent
+  const extra: UserAgent = typeof theirs === 'string' ? [[theirs]] : (theirs ?? [])
+  return { ...clientConfig, customUserAgent: [...evaluationUserAgent(integrationSource), ...extra] }
+}
 
 abstract class ServiceClient {
   protected readonly _caller: AwsCaller
@@ -108,10 +117,7 @@ abstract class ServiceClient {
   constructor(options: ServiceClientOptions = {}) {
     this._caller =
       options.awsCaller ??
-      new AwsSdkCaller({
-        ...options,
-        clientConfig: { customUserAgent: evaluationUserAgent(options.integrationSource), ...options.clientConfig },
-      })
+      new AwsSdkCaller({ ...options, clientConfig: withUserAgent(options.clientConfig, options.integrationSource) })
     this._clock = options.clock ?? systemClock
   }
 
@@ -167,7 +173,7 @@ export class EvaluationClient extends ServiceClient {
     let logGroup = logGroupName
     if (logGroup === undefined) {
       if (agentId === undefined) throw new EvaluationError('InvalidArgument', 'Give agentId or logGroupName')
-      logGroup = CONSTANTS.logGroupTemplate.replace('{agentId}', agentId)
+      logGroup = CONSTANTS.logGroupTemplate.replace('{agentId}', () => agentId)
     }
     const now = this._clock.now()
     const lookBackSeconds = params.lookBackTime ?? CONSTANTS.runLookBackSeconds
@@ -207,167 +213,213 @@ export class EvaluationClient extends ServiceClient {
 
   /**
    * Calls `Evaluate`.
+   *
+   * @param params - `Evaluate` parameters
+   * @returns The `Evaluate` response
    */
-  evaluate(params: dp.EvaluateCommandInput): Promise<Output<dp.EvaluateCommandOutput>> {
+  async evaluate(params: EvaluateRequest | dp.EvaluateRequest): Promise<dp.EvaluateResponse> {
     return this._call('Evaluate', params)
   }
 
   /**
    * Calls `StartBatchEvaluation`.
+   *
+   * @param params - `StartBatchEvaluation` parameters
+   * @returns The `StartBatchEvaluation` response
    */
-  startBatchEvaluation(
-    params: dp.StartBatchEvaluationCommandInput
-  ): Promise<Output<dp.StartBatchEvaluationCommandOutput>> {
+  async startBatchEvaluation(params: dp.StartBatchEvaluationRequest): Promise<dp.StartBatchEvaluationResponse> {
     return this._call('StartBatchEvaluation', params)
   }
 
   /**
    * Calls `GetBatchEvaluation`.
+   *
+   * @param params - `GetBatchEvaluation` parameters
+   * @returns The `GetBatchEvaluation` response
    */
-  getBatchEvaluation(params: dp.GetBatchEvaluationCommandInput): Promise<Output<dp.GetBatchEvaluationCommandOutput>> {
+  async getBatchEvaluation(params: dp.GetBatchEvaluationRequest): Promise<dp.GetBatchEvaluationResponse> {
     return this._call('GetBatchEvaluation', params)
   }
 
   /**
    * Calls `ListBatchEvaluations`.
+   *
+   * @param params - `ListBatchEvaluations` parameters
+   * @returns The `ListBatchEvaluations` response
    */
-  listBatchEvaluations(
-    params: dp.ListBatchEvaluationsCommandInput
-  ): Promise<Output<dp.ListBatchEvaluationsCommandOutput>> {
+  async listBatchEvaluations(params: dp.ListBatchEvaluationsRequest = {}): Promise<dp.ListBatchEvaluationsResponse> {
     return this._call('ListBatchEvaluations', params)
   }
 
   /**
    * Calls `StopBatchEvaluation`.
+   *
+   * @param params - `StopBatchEvaluation` parameters
+   * @returns The `StopBatchEvaluation` response
    */
-  stopBatchEvaluation(
-    params: dp.StopBatchEvaluationCommandInput
-  ): Promise<Output<dp.StopBatchEvaluationCommandOutput>> {
+  async stopBatchEvaluation(params: dp.StopBatchEvaluationRequest): Promise<dp.StopBatchEvaluationResponse> {
     return this._call('StopBatchEvaluation', params)
   }
 
   /**
    * Calls `DeleteBatchEvaluation`.
+   *
+   * @param params - `DeleteBatchEvaluation` parameters
+   * @returns The `DeleteBatchEvaluation` response
    */
-  deleteBatchEvaluation(
-    params: dp.DeleteBatchEvaluationCommandInput
-  ): Promise<Output<dp.DeleteBatchEvaluationCommandOutput>> {
+  async deleteBatchEvaluation(params: dp.DeleteBatchEvaluationRequest): Promise<dp.DeleteBatchEvaluationResponse> {
     return this._call('DeleteBatchEvaluation', params)
   }
 
   /**
    * Calls `StartDatasetGeneration`.
+   *
+   * @param params - `StartDatasetGeneration` parameters
+   * @returns The `StartDatasetGeneration` response
    */
-  startDatasetGeneration(
-    params: dp.StartDatasetGenerationCommandInput
-  ): Promise<Output<dp.StartDatasetGenerationCommandOutput>> {
+  async startDatasetGeneration(params: dp.StartDatasetGenerationRequest): Promise<dp.StartDatasetGenerationResponse> {
     return this._call('StartDatasetGeneration', params)
   }
 
   /**
    * Calls `GetDatasetGeneration`.
+   *
+   * @param params - `GetDatasetGeneration` parameters
+   * @returns The `GetDatasetGeneration` response
    */
-  getDatasetGeneration(
-    params: dp.GetDatasetGenerationCommandInput
-  ): Promise<Output<dp.GetDatasetGenerationCommandOutput>> {
+  async getDatasetGeneration(params: dp.GetDatasetGenerationRequest): Promise<dp.GetDatasetGenerationResponse> {
     return this._call('GetDatasetGeneration', params)
   }
 
   /**
    * Calls `ListDatasetGenerations`.
+   *
+   * @param params - `ListDatasetGenerations` parameters
+   * @returns The `ListDatasetGenerations` response
    */
-  listDatasetGenerations(
-    params: dp.ListDatasetGenerationsCommandInput
-  ): Promise<Output<dp.ListDatasetGenerationsCommandOutput>> {
+  async listDatasetGenerations(params: dp.ListDatasetGenerationsRequest): Promise<dp.ListDatasetGenerationsResponse> {
     return this._call('ListDatasetGenerations', params)
   }
 
   /**
    * Calls `DeleteDatasetGeneration`.
+   *
+   * @param params - `DeleteDatasetGeneration` parameters
+   * @returns The `DeleteDatasetGeneration` response
    */
-  deleteDatasetGeneration(
-    params: dp.DeleteDatasetGenerationCommandInput
-  ): Promise<Output<dp.DeleteDatasetGenerationCommandOutput>> {
+  async deleteDatasetGeneration(
+    params: dp.DeleteDatasetGenerationRequest
+  ): Promise<dp.DeleteDatasetGenerationResponse> {
     return this._call('DeleteDatasetGeneration', params)
   }
 
   /**
    * Calls `CreateEvaluator`.
+   *
+   * @param params - `CreateEvaluator` parameters
+   * @returns The `CreateEvaluator` response
    */
-  createEvaluator(params: cp.CreateEvaluatorCommandInput): Promise<Output<cp.CreateEvaluatorCommandOutput>> {
+  async createEvaluator(params: cp.CreateEvaluatorRequest): Promise<cp.CreateEvaluatorResponse> {
     return this._call('CreateEvaluator', params)
   }
 
   /**
    * Calls `GetEvaluator`.
+   *
+   * @param params - `GetEvaluator` parameters
+   * @returns The `GetEvaluator` response
    */
-  getEvaluator(params: cp.GetEvaluatorCommandInput): Promise<Output<cp.GetEvaluatorCommandOutput>> {
+  async getEvaluator(params: cp.GetEvaluatorRequest): Promise<cp.GetEvaluatorResponse> {
     return this._call('GetEvaluator', params)
   }
 
   /**
    * Calls `ListEvaluators`.
+   *
+   * @param params - `ListEvaluators` parameters
+   * @returns The `ListEvaluators` response
    */
-  listEvaluators(params: cp.ListEvaluatorsCommandInput): Promise<Output<cp.ListEvaluatorsCommandOutput>> {
+  async listEvaluators(params: cp.ListEvaluatorsRequest = {}): Promise<cp.ListEvaluatorsResponse> {
     return this._call('ListEvaluators', params)
   }
 
   /**
    * Calls `UpdateEvaluator`.
+   *
+   * @param params - `UpdateEvaluator` parameters
+   * @returns The `UpdateEvaluator` response
    */
-  updateEvaluator(params: cp.UpdateEvaluatorCommandInput): Promise<Output<cp.UpdateEvaluatorCommandOutput>> {
+  async updateEvaluator(params: cp.UpdateEvaluatorRequest): Promise<cp.UpdateEvaluatorResponse> {
     return this._call('UpdateEvaluator', params)
   }
 
   /**
    * Calls `DeleteEvaluator`.
+   *
+   * @param params - `DeleteEvaluator` parameters
+   * @returns The `DeleteEvaluator` response
    */
-  deleteEvaluator(params: cp.DeleteEvaluatorCommandInput): Promise<Output<cp.DeleteEvaluatorCommandOutput>> {
+  async deleteEvaluator(params: cp.DeleteEvaluatorRequest): Promise<cp.DeleteEvaluatorResponse> {
     return this._call('DeleteEvaluator', params)
   }
 
   /**
    * Calls `CreateOnlineEvaluationConfig`.
+   *
+   * @param params - `CreateOnlineEvaluationConfig` parameters
+   * @returns The `CreateOnlineEvaluationConfig` response
    */
-  createOnlineEvaluationConfig(
-    params: cp.CreateOnlineEvaluationConfigCommandInput
-  ): Promise<Output<cp.CreateOnlineEvaluationConfigCommandOutput>> {
+  async createOnlineEvaluationConfig(
+    params: cp.CreateOnlineEvaluationConfigRequest
+  ): Promise<cp.CreateOnlineEvaluationConfigResponse> {
     return this._call('CreateOnlineEvaluationConfig', params)
   }
 
   /**
    * Calls `GetOnlineEvaluationConfig`.
+   *
+   * @param params - `GetOnlineEvaluationConfig` parameters
+   * @returns The `GetOnlineEvaluationConfig` response
    */
-  getOnlineEvaluationConfig(
-    params: cp.GetOnlineEvaluationConfigCommandInput
-  ): Promise<Output<cp.GetOnlineEvaluationConfigCommandOutput>> {
+  async getOnlineEvaluationConfig(
+    params: cp.GetOnlineEvaluationConfigRequest
+  ): Promise<cp.GetOnlineEvaluationConfigResponse> {
     return this._call('GetOnlineEvaluationConfig', params)
   }
 
   /**
    * Calls `ListOnlineEvaluationConfigs`.
+   *
+   * @param params - `ListOnlineEvaluationConfigs` parameters
+   * @returns The `ListOnlineEvaluationConfigs` response
    */
-  listOnlineEvaluationConfigs(
-    params: cp.ListOnlineEvaluationConfigsCommandInput
-  ): Promise<Output<cp.ListOnlineEvaluationConfigsCommandOutput>> {
+  async listOnlineEvaluationConfigs(
+    params: cp.ListOnlineEvaluationConfigsRequest = {}
+  ): Promise<cp.ListOnlineEvaluationConfigsResponse> {
     return this._call('ListOnlineEvaluationConfigs', params)
   }
 
   /**
    * Calls `UpdateOnlineEvaluationConfig`.
+   *
+   * @param params - `UpdateOnlineEvaluationConfig` parameters
+   * @returns The `UpdateOnlineEvaluationConfig` response
    */
-  updateOnlineEvaluationConfig(
-    params: cp.UpdateOnlineEvaluationConfigCommandInput
-  ): Promise<Output<cp.UpdateOnlineEvaluationConfigCommandOutput>> {
+  async updateOnlineEvaluationConfig(
+    params: cp.UpdateOnlineEvaluationConfigRequest
+  ): Promise<cp.UpdateOnlineEvaluationConfigResponse> {
     return this._call('UpdateOnlineEvaluationConfig', params)
   }
 
   /**
    * Calls `DeleteOnlineEvaluationConfig`.
+   *
+   * @param params - `DeleteOnlineEvaluationConfig` parameters
+   * @returns The `DeleteOnlineEvaluationConfig` response
    */
-  deleteOnlineEvaluationConfig(
-    params: cp.DeleteOnlineEvaluationConfigCommandInput
-  ): Promise<Output<cp.DeleteOnlineEvaluationConfigCommandOutput>> {
+  async deleteOnlineEvaluationConfig(
+    params: cp.DeleteOnlineEvaluationConfigRequest
+  ): Promise<cp.DeleteOnlineEvaluationConfigResponse> {
     return this._call('DeleteOnlineEvaluationConfig', params)
   }
 
@@ -376,11 +428,12 @@ export class EvaluationClient extends ServiceClient {
    *
    * @param params - `StartBatchEvaluation` parameters
    * @param waitConfig - Longest wait and time between polls, in seconds
+   * @throws EvaluationError `Failed` at a failure status, `Timeout`, `InvalidConfig` or `ServiceError`
    */
-  startBatchEvaluationAndWait(
-    params: dp.StartBatchEvaluationCommandInput,
+  async startBatchEvaluationAndWait(
+    params: dp.StartBatchEvaluationRequest,
     waitConfig?: WaitConfig
-  ): Promise<Output<dp.GetBatchEvaluationCommandOutput>> {
+  ): Promise<dp.GetBatchEvaluationResponse> {
     return this._wait('startBatchEvaluationAndWait', params, waitConfig)
   }
 
@@ -389,11 +442,12 @@ export class EvaluationClient extends ServiceClient {
    *
    * @param params - `CreateEvaluator` parameters
    * @param waitConfig - Longest wait and time between polls, in seconds
+   * @throws EvaluationError `Failed` at a failure status, `Timeout`, `InvalidConfig` or `ServiceError`
    */
-  createEvaluatorAndWait(
-    params: cp.CreateEvaluatorCommandInput,
+  async createEvaluatorAndWait(
+    params: cp.CreateEvaluatorRequest,
     waitConfig?: WaitConfig
-  ): Promise<Output<cp.GetEvaluatorCommandOutput>> {
+  ): Promise<cp.GetEvaluatorResponse> {
     return this._wait('createEvaluatorAndWait', params, waitConfig)
   }
 
@@ -402,11 +456,12 @@ export class EvaluationClient extends ServiceClient {
    *
    * @param params - `UpdateEvaluator` parameters
    * @param waitConfig - Longest wait and time between polls, in seconds
+   * @throws EvaluationError `Failed` at a failure status, `Timeout`, `InvalidConfig` or `ServiceError`
    */
-  updateEvaluatorAndWait(
-    params: cp.UpdateEvaluatorCommandInput,
+  async updateEvaluatorAndWait(
+    params: cp.UpdateEvaluatorRequest,
     waitConfig?: WaitConfig
-  ): Promise<Output<cp.GetEvaluatorCommandOutput>> {
+  ): Promise<cp.GetEvaluatorResponse> {
     return this._wait('updateEvaluatorAndWait', params, waitConfig)
   }
 
@@ -415,11 +470,12 @@ export class EvaluationClient extends ServiceClient {
    *
    * @param params - `CreateOnlineEvaluationConfig` parameters
    * @param waitConfig - Longest wait and time between polls, in seconds
+   * @throws EvaluationError `Failed` at a failure status, `Timeout`, `InvalidConfig` or `ServiceError`
    */
-  createOnlineEvaluationConfigAndWait(
-    params: cp.CreateOnlineEvaluationConfigCommandInput,
+  async createOnlineEvaluationConfigAndWait(
+    params: cp.CreateOnlineEvaluationConfigRequest,
     waitConfig?: WaitConfig
-  ): Promise<Output<cp.GetOnlineEvaluationConfigCommandOutput>> {
+  ): Promise<cp.GetOnlineEvaluationConfigResponse> {
     return this._wait('createOnlineEvaluationConfigAndWait', params, waitConfig)
   }
 
@@ -428,11 +484,12 @@ export class EvaluationClient extends ServiceClient {
    *
    * @param params - `UpdateOnlineEvaluationConfig` parameters
    * @param waitConfig - Longest wait and time between polls, in seconds
+   * @throws EvaluationError `Failed` at a failure status, `Timeout`, `InvalidConfig` or `ServiceError`
    */
-  updateOnlineEvaluationConfigAndWait(
-    params: cp.UpdateOnlineEvaluationConfigCommandInput,
+  async updateOnlineEvaluationConfigAndWait(
+    params: cp.UpdateOnlineEvaluationConfigRequest,
     waitConfig?: WaitConfig
-  ): Promise<Output<cp.GetOnlineEvaluationConfigCommandOutput>> {
+  ): Promise<cp.GetOnlineEvaluationConfigResponse> {
     return this._wait('updateOnlineEvaluationConfigAndWait', params, waitConfig)
   }
 
@@ -441,8 +498,9 @@ export class EvaluationClient extends ServiceClient {
    *
    * @param params - `DeleteEvaluator` parameters
    * @param waitConfig - Longest wait and time between polls, in seconds
+   * @throws EvaluationError `Failed` at a failure status, `Timeout`, `InvalidConfig` or `ServiceError`
    */
-  deleteEvaluatorAndWait(params: cp.DeleteEvaluatorCommandInput, waitConfig?: WaitConfig): Promise<undefined> {
+  async deleteEvaluatorAndWait(params: cp.DeleteEvaluatorRequest, waitConfig?: WaitConfig): Promise<undefined> {
     return this._wait('deleteEvaluatorAndWait', params, waitConfig)
   }
 
@@ -451,9 +509,10 @@ export class EvaluationClient extends ServiceClient {
    *
    * @param params - `DeleteOnlineEvaluationConfig` parameters
    * @param waitConfig - Longest wait and time between polls, in seconds
+   * @throws EvaluationError `Failed` at a failure status, `Timeout`, `InvalidConfig` or `ServiceError`
    */
-  deleteOnlineEvaluationConfigAndWait(
-    params: cp.DeleteOnlineEvaluationConfigCommandInput,
+  async deleteOnlineEvaluationConfigAndWait(
+    params: cp.DeleteOnlineEvaluationConfigRequest,
     waitConfig?: WaitConfig
   ): Promise<undefined> {
     return this._wait('deleteOnlineEvaluationConfigAndWait', params, waitConfig)
@@ -466,88 +525,111 @@ export class EvaluationClient extends ServiceClient {
 export class DatasetClient extends ServiceClient {
   /**
    * Calls `CreateDataset`.
+   *
+   * @param params - `CreateDataset` parameters
+   * @returns The `CreateDataset` response
    */
-  createDataset(params: cp.CreateDatasetCommandInput): Promise<Output<cp.CreateDatasetCommandOutput>> {
+  async createDataset(params: cp.CreateDatasetRequest): Promise<cp.CreateDatasetResponse> {
     return this._call('CreateDataset', params)
   }
 
   /**
    * Calls `GetDataset`.
+   *
+   * @param params - `GetDataset` parameters
+   * @returns The `GetDataset` response
    */
-  getDataset(params: cp.GetDatasetCommandInput): Promise<Output<cp.GetDatasetCommandOutput>> {
+  async getDataset(params: cp.GetDatasetRequest): Promise<cp.GetDatasetResponse> {
     return this._call('GetDataset', params)
   }
 
   /**
    * Calls `ListDatasets`.
+   *
+   * @param params - `ListDatasets` parameters
+   * @returns The `ListDatasets` response
    */
-  listDatasets(params: cp.ListDatasetsCommandInput): Promise<Output<cp.ListDatasetsCommandOutput>> {
+  async listDatasets(params: cp.ListDatasetsRequest = {}): Promise<cp.ListDatasetsResponse> {
     return this._call('ListDatasets', params)
   }
 
   /**
    * Calls `UpdateDataset`.
+   *
+   * @param params - `UpdateDataset` parameters
+   * @returns The `UpdateDataset` response
    */
-  updateDataset(params: cp.UpdateDatasetCommandInput): Promise<Output<cp.UpdateDatasetCommandOutput>> {
+  async updateDataset(params: cp.UpdateDatasetRequest): Promise<cp.UpdateDatasetResponse> {
     return this._call('UpdateDataset', params)
   }
 
   /**
    * Calls `DeleteDataset`.
+   *
+   * @param params - `DeleteDataset` parameters
+   * @returns The `DeleteDataset` response
    */
-  deleteDataset(params: cp.DeleteDatasetCommandInput): Promise<Output<cp.DeleteDatasetCommandOutput>> {
+  async deleteDataset(params: cp.DeleteDatasetRequest): Promise<cp.DeleteDatasetResponse> {
     return this._call('DeleteDataset', params)
   }
 
   /**
    * Calls `CreateDatasetVersion`.
+   *
+   * @param params - `CreateDatasetVersion` parameters
+   * @returns The `CreateDatasetVersion` response
    */
-  createDatasetVersion(
-    params: cp.CreateDatasetVersionCommandInput
-  ): Promise<Output<cp.CreateDatasetVersionCommandOutput>> {
+  async createDatasetVersion(params: cp.CreateDatasetVersionRequest): Promise<cp.CreateDatasetVersionResponse> {
     return this._call('CreateDatasetVersion', params)
   }
 
   /**
    * Calls `ListDatasetVersions`.
+   *
+   * @param params - `ListDatasetVersions` parameters
+   * @returns The `ListDatasetVersions` response
    */
-  listDatasetVersions(
-    params: cp.ListDatasetVersionsCommandInput
-  ): Promise<Output<cp.ListDatasetVersionsCommandOutput>> {
+  async listDatasetVersions(params: cp.ListDatasetVersionsRequest): Promise<cp.ListDatasetVersionsResponse> {
     return this._call('ListDatasetVersions', params)
   }
 
   /**
    * Calls `AddDatasetExamples`.
+   *
+   * @param params - `AddDatasetExamples` parameters
+   * @returns The `AddDatasetExamples` response
    */
-  addDatasetExamples(params: cp.AddDatasetExamplesCommandInput): Promise<Output<cp.AddDatasetExamplesCommandOutput>> {
+  async addDatasetExamples(params: cp.AddDatasetExamplesRequest): Promise<cp.AddDatasetExamplesResponse> {
     return this._call('AddDatasetExamples', params)
   }
 
   /**
    * Calls `UpdateDatasetExamples`.
+   *
+   * @param params - `UpdateDatasetExamples` parameters
+   * @returns The `UpdateDatasetExamples` response
    */
-  updateDatasetExamples(
-    params: cp.UpdateDatasetExamplesCommandInput
-  ): Promise<Output<cp.UpdateDatasetExamplesCommandOutput>> {
+  async updateDatasetExamples(params: cp.UpdateDatasetExamplesRequest): Promise<cp.UpdateDatasetExamplesResponse> {
     return this._call('UpdateDatasetExamples', params)
   }
 
   /**
    * Calls `DeleteDatasetExamples`.
+   *
+   * @param params - `DeleteDatasetExamples` parameters
+   * @returns The `DeleteDatasetExamples` response
    */
-  deleteDatasetExamples(
-    params: cp.DeleteDatasetExamplesCommandInput
-  ): Promise<Output<cp.DeleteDatasetExamplesCommandOutput>> {
+  async deleteDatasetExamples(params: cp.DeleteDatasetExamplesRequest): Promise<cp.DeleteDatasetExamplesResponse> {
     return this._call('DeleteDatasetExamples', params)
   }
 
   /**
    * Calls `ListDatasetExamples`.
+   *
+   * @param params - `ListDatasetExamples` parameters
+   * @returns The `ListDatasetExamples` response
    */
-  listDatasetExamples(
-    params: cp.ListDatasetExamplesCommandInput
-  ): Promise<Output<cp.ListDatasetExamplesCommandOutput>> {
+  async listDatasetExamples(params: cp.ListDatasetExamplesRequest): Promise<cp.ListDatasetExamplesResponse> {
     return this._call('ListDatasetExamples', params)
   }
 
@@ -556,11 +638,9 @@ export class DatasetClient extends ServiceClient {
    *
    * @param params - `CreateDataset` parameters
    * @param waitConfig - Longest wait and time between polls, in seconds
+   * @throws EvaluationError `Failed` at a failure status, `Timeout`, `InvalidConfig` or `ServiceError`
    */
-  createDatasetAndWait(
-    params: cp.CreateDatasetCommandInput,
-    waitConfig?: WaitConfig
-  ): Promise<Output<cp.GetDatasetCommandOutput>> {
+  async createDatasetAndWait(params: cp.CreateDatasetRequest, waitConfig?: WaitConfig): Promise<cp.GetDatasetResponse> {
     return this._wait('createDatasetAndWait', params, waitConfig)
   }
 
@@ -569,11 +649,12 @@ export class DatasetClient extends ServiceClient {
    *
    * @param params - `CreateDatasetVersion` parameters
    * @param waitConfig - Longest wait and time between polls, in seconds
+   * @throws EvaluationError `Failed` at a failure status, `Timeout`, `InvalidConfig` or `ServiceError`
    */
-  createDatasetVersionAndWait(
-    params: cp.CreateDatasetVersionCommandInput,
+  async createDatasetVersionAndWait(
+    params: cp.CreateDatasetVersionRequest,
     waitConfig?: WaitConfig
-  ): Promise<Output<cp.GetDatasetCommandOutput>> {
+  ): Promise<cp.GetDatasetResponse> {
     return this._wait('createDatasetVersionAndWait', params, waitConfig)
   }
 
@@ -582,11 +663,12 @@ export class DatasetClient extends ServiceClient {
    *
    * @param params - `AddDatasetExamples` parameters
    * @param waitConfig - Longest wait and time between polls, in seconds
+   * @throws EvaluationError `Failed` at a failure status, `Timeout`, `InvalidConfig` or `ServiceError`
    */
-  addExamplesAndWait(
-    params: cp.AddDatasetExamplesCommandInput,
+  async addExamplesAndWait(
+    params: cp.AddDatasetExamplesRequest,
     waitConfig?: WaitConfig
-  ): Promise<Output<cp.GetDatasetCommandOutput>> {
+  ): Promise<cp.GetDatasetResponse> {
     return this._wait('addExamplesAndWait', params, waitConfig)
   }
 
@@ -595,11 +677,12 @@ export class DatasetClient extends ServiceClient {
    *
    * @param params - `UpdateDatasetExamples` parameters
    * @param waitConfig - Longest wait and time between polls, in seconds
+   * @throws EvaluationError `Failed` at a failure status, `Timeout`, `InvalidConfig` or `ServiceError`
    */
-  updateExamplesAndWait(
-    params: cp.UpdateDatasetExamplesCommandInput,
+  async updateExamplesAndWait(
+    params: cp.UpdateDatasetExamplesRequest,
     waitConfig?: WaitConfig
-  ): Promise<Output<cp.GetDatasetCommandOutput>> {
+  ): Promise<cp.GetDatasetResponse> {
     return this._wait('updateExamplesAndWait', params, waitConfig)
   }
 
@@ -608,11 +691,12 @@ export class DatasetClient extends ServiceClient {
    *
    * @param params - `DeleteDatasetExamples` parameters
    * @param waitConfig - Longest wait and time between polls, in seconds
+   * @throws EvaluationError `Failed` at a failure status, `Timeout`, `InvalidConfig` or `ServiceError`
    */
-  deleteExamplesAndWait(
-    params: cp.DeleteDatasetExamplesCommandInput,
+  async deleteExamplesAndWait(
+    params: cp.DeleteDatasetExamplesRequest,
     waitConfig?: WaitConfig
-  ): Promise<Output<cp.GetDatasetCommandOutput>> {
+  ): Promise<cp.GetDatasetResponse> {
     return this._wait('deleteExamplesAndWait', params, waitConfig)
   }
 
@@ -621,11 +705,12 @@ export class DatasetClient extends ServiceClient {
    *
    * @param params - `DeleteDataset` parameters
    * @param waitConfig - Longest wait and time between polls, in seconds
+   * @throws EvaluationError `Failed` at a failure status, `Timeout`, `InvalidConfig` or `ServiceError`
    */
-  deleteDatasetAndWait(
-    params: cp.DeleteDatasetCommandInput,
+  async deleteDatasetAndWait(
+    params: cp.DeleteDatasetRequest,
     waitConfig?: WaitConfig
-  ): Promise<Output<cp.GetDatasetCommandOutput> | undefined> {
+  ): Promise<cp.GetDatasetResponse | undefined> {
     return this._wait('deleteDatasetAndWait', params, waitConfig)
   }
 }
@@ -636,35 +721,41 @@ export class DatasetClient extends ServiceClient {
 export class RecommendationClient extends ServiceClient {
   /**
    * Calls `StartRecommendation`.
+   *
+   * @param params - `StartRecommendation` parameters
+   * @returns The `StartRecommendation` response
    */
-  startRecommendation(
-    params: dp.StartRecommendationCommandInput
-  ): Promise<Output<dp.StartRecommendationCommandOutput>> {
+  async startRecommendation(params: dp.StartRecommendationRequest): Promise<dp.StartRecommendationResponse> {
     return this._call('StartRecommendation', params)
   }
 
   /**
    * Calls `GetRecommendation`.
+   *
+   * @param params - `GetRecommendation` parameters
+   * @returns The `GetRecommendation` response
    */
-  getRecommendation(params: dp.GetRecommendationCommandInput): Promise<Output<dp.GetRecommendationCommandOutput>> {
+  async getRecommendation(params: dp.GetRecommendationRequest): Promise<dp.GetRecommendationResponse> {
     return this._call('GetRecommendation', params)
   }
 
   /**
    * Calls `ListRecommendations`.
+   *
+   * @param params - `ListRecommendations` parameters
+   * @returns The `ListRecommendations` response
    */
-  listRecommendations(
-    params: dp.ListRecommendationsCommandInput
-  ): Promise<Output<dp.ListRecommendationsCommandOutput>> {
+  async listRecommendations(params: dp.ListRecommendationsRequest = {}): Promise<dp.ListRecommendationsResponse> {
     return this._call('ListRecommendations', params)
   }
 
   /**
    * Calls `DeleteRecommendation`.
+   *
+   * @param params - `DeleteRecommendation` parameters
+   * @returns The `DeleteRecommendation` response
    */
-  deleteRecommendation(
-    params: dp.DeleteRecommendationCommandInput
-  ): Promise<Output<dp.DeleteRecommendationCommandOutput>> {
+  async deleteRecommendation(params: dp.DeleteRecommendationRequest): Promise<dp.DeleteRecommendationResponse> {
     return this._call('DeleteRecommendation', params)
   }
 
@@ -673,11 +764,12 @@ export class RecommendationClient extends ServiceClient {
    *
    * @param params - `StartRecommendation` parameters
    * @param waitConfig - Longest wait and time between polls, in seconds
+   * @throws EvaluationError `Failed` at a failure status, `Timeout`, `InvalidConfig` or `ServiceError`
    */
-  startRecommendationAndWait(
-    params: dp.StartRecommendationCommandInput,
+  async startRecommendationAndWait(
+    params: dp.StartRecommendationRequest,
     waitConfig?: WaitConfig
-  ): Promise<Output<dp.GetRecommendationCommandOutput>> {
+  ): Promise<dp.GetRecommendationResponse> {
     return this._wait('startRecommendationAndWait', params, waitConfig)
   }
 }

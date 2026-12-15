@@ -4,6 +4,7 @@
 
 export { convertStrandsToAdot, fromReadableSpan } from './adot.js'
 export type { ReadableSpanLike } from './adot.js'
+export type { AwsSdkCallerOptions } from './aws-caller.js'
 export { DatasetClient, EvaluationClient, RecommendationClient } from './clients.js'
 export type { EvaluationClientOptions, RunParams, ServiceClientOptions } from './clients.js'
 export { CloudWatchAgentSpanCollector } from './collector.js'

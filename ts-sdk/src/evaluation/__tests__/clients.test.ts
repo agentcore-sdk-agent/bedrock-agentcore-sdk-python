@@ -7,6 +7,7 @@ import { ENDPOINT_OVERRIDE_ENV } from '../../_utils/endpoints.js'
 import { SDK_VERSION } from '../../_utils/version.js'
 import { DatasetClient, EvaluationClient, RecommendationClient } from '../clients.js'
 import { PASSTHROUGH, WAITERS } from '../constants.js'
+import { planEvaluation } from '../planning.js'
 import { FakeCaller, FakeClock, serviceError } from './fakes.js'
 
 import type { SpanCollectorFactory } from '../dependencies.js'
@@ -186,6 +187,24 @@ describe('EvaluationClient', () => {
 })
 
 describe('pass-through operations (V-23)', () => {
+  it('accept the planner output and no params for list operations', async () => {
+    const caller = new FakeCaller({ Evaluate: [{ evaluationResults: [] }], ListEvaluators: [{ evaluators: [] }] })
+    const client = new EvaluationClient({ awsCaller: caller })
+    const [request] = planEvaluation(
+      [{ evaluatorId: 'a', level: 'SESSION' }],
+      [{ endTimeUnixNano: 2n ** 64n - 1n }],
+      's'
+    )
+
+    await client.evaluate(request!)
+    await client.listEvaluators()
+
+    expect(caller.calls.map(({ operation, params }) => [operation, params])).toStrictEqual([
+      ['Evaluate', request],
+      ['ListEvaluators', {}],
+    ])
+  })
+
   it.each(Object.entries(PASSTHROUGH))('%s has exactly its operations and waiters', (name, services) => {
     const methods = Object.getOwnPropertyNames(CLIENTS[name as keyof typeof CLIENTS].prototype).filter(
       (method) => !['constructor', 'run', 'getEvaluatorLevel'].includes(method)
@@ -233,7 +252,26 @@ describe('pass-through operations (V-23)', () => {
 })
 
 describe('default caller', () => {
+  const requests: HttpRequest[] = []
+  const clientConfig = {
+    maxAttempts: 1,
+    requestHandler: {
+      handle: async (request: HttpRequest) => {
+        requests.push(request)
+        const body = Readable.from([Buffer.from('{}')])
+        return {
+          response: new HttpResponse({ statusCode: 200, headers: { 'content-type': 'application/json' }, body }),
+        }
+      },
+    } as never,
+  }
+  const options = {
+    region: 'us-east-1',
+    credentialsProvider: async () => ({ accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'secret' }),
+  }
+
   beforeEach(() => {
+    requests.length = 0
     vi.stubEnv(ENDPOINT_OVERRIDE_ENV, '')
   })
 
@@ -242,23 +280,7 @@ describe('default caller', () => {
   })
 
   it('adds the SDK version and integration source to the user agent (V-65)', async () => {
-    const requests: HttpRequest[] = []
-    const handle = async (request: HttpRequest) => {
-      requests.push(request)
-      return {
-        response: new HttpResponse({
-          statusCode: 200,
-          headers: { 'content-type': 'application/json' },
-          body: Readable.from([Buffer.from('{}')]),
-        }),
-      }
-    }
-    const client = new RecommendationClient({
-      region: 'us-east-1',
-      integrationSource: 'Demo',
-      credentialsProvider: async () => ({ accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'secret' }),
-      clientConfig: { requestHandler: { handle } as never, maxAttempts: 1 },
-    })
+    const client = new RecommendationClient({ ...options, integrationSource: 'Demo', clientConfig })
 
     await client.getRecommendation({ recommendationId: 'r-1' })
 
@@ -266,6 +288,14 @@ describe('default caller', () => {
     expect(requests[0]!.headers['x-amz-user-agent']).toContain(
       `bedrock-agentcore/${SDK_VERSION} integration_source/demo`
     )
-    vi.unstubAllEnvs()
+  })
+
+  it("keeps the SDK user agent alongside the caller's own", async () => {
+    const client = new DatasetClient({ ...options, clientConfig: { ...clientConfig, customUserAgent: 'my-app/1.0' } })
+
+    await client.listDatasets()
+
+    expect(requests[0]!.hostname).toBe('bedrock-agentcore-control.us-east-1.amazonaws.com')
+    expect(requests[0]!.headers['x-amz-user-agent']).toContain(`bedrock-agentcore/${SDK_VERSION} my-app/1.0`)
   })
 })
