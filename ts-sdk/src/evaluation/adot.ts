@@ -7,7 +7,7 @@ import { ADOT } from './constants.js'
 import type { Json, Span, SpanDocument, U64 } from './types.js'
 
 /**
- * The parts of an `@opentelemetry/sdk-trace-base` 1.x `ReadableSpan` that {@link fromReadableSpan} reads.
+ * The parts of an `@opentelemetry/sdk-trace-base` 1.x or 2.x `ReadableSpan` that {@link fromReadableSpan} reads.
  */
 export interface ReadableSpanLike {
   /**
@@ -26,7 +26,12 @@ export interface ReadableSpanLike {
   spanContext(): { traceId: string; spanId: string; traceFlags: number }
 
   /**
-   * Parent span id, if any.
+   * The parent's span context, if any (2.x).
+   */
+  parentSpanContext?: { spanId: string } | undefined
+
+  /**
+   * Parent span id, if any (1.x).
    */
   parentSpanId?: string | undefined
 
@@ -66,16 +71,22 @@ export interface ReadableSpanLike {
   resource: { attributes: Record<string, unknown> }
 
   /**
-   * The instrumentation scope.
+   * The instrumentation scope (2.x).
    */
-  instrumentationLibrary: { name: string; version?: string | undefined }
+  instrumentationScope?: { name: string; version?: string | undefined }
+
+  /**
+   * The instrumentation scope (1.x).
+   */
+  instrumentationLibrary?: { name: string; version?: string | undefined }
 }
 
 const SPAN_KINDS = ['INTERNAL', 'SERVER', 'CLIENT', 'PRODUCER', 'CONSUMER']
 const STATUS_CODES = ['UNSET', 'OK', 'ERROR']
 
 /**
- * Converts a finished OpenTelemetry JS span (`@opentelemetry/sdk-trace-base` 1.x `ReadableSpan`) to a {@link Span}
+ * Converts a finished OpenTelemetry JS span (an `@opentelemetry/sdk-trace-base` 1.x or 2.x `ReadableSpan`) to a
+ * {@link Span}.
  * A span that hasn't ended gets no end time, so {@link convertStrandsToAdot} skips it.
  *
  * @param span - The finished span
@@ -83,10 +94,12 @@ const STATUS_CODES = ['UNSET', 'OK', 'ERROR']
  */
 export function fromReadableSpan(span: ReadableSpanLike): Span {
   const context = span.spanContext()
+  const parentSpanId = span.parentSpanContext?.spanId ?? span.parentSpanId
+  const scope = span.instrumentationScope ?? span.instrumentationLibrary ?? { name: '' }
   return {
     name: span.name,
     context: { traceId: context.traceId, spanId: context.spanId, traceFlags: context.traceFlags },
-    ...(span.parentSpanId ? { parent: { spanId: span.parentSpanId } } : {}),
+    ...(parentSpanId ? { parent: { spanId: parentSpanId } } : {}),
     kind: SPAN_KINDS[span.kind] ?? String(span.kind),
     status: {
       code: STATUS_CODES[span.status.code] ?? String(span.status.code),
@@ -100,10 +113,7 @@ export function fromReadableSpan(span: ReadableSpanLike): Span {
       attributes: jsonAttributes(event.attributes ?? {}),
       timeUnixNano: hrTimeToNanos(event.time),
     })),
-    scope: {
-      name: span.instrumentationLibrary.name,
-      ...(span.instrumentationLibrary.version !== undefined ? { version: span.instrumentationLibrary.version } : {}),
-    },
+    scope: { name: scope.name, ...(scope.version !== undefined ? { version: scope.version } : {}) },
     resource: { attributes: jsonAttributes(span.resource.attributes) },
   }
 }
