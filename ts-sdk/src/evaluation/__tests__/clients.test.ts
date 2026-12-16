@@ -106,6 +106,30 @@ describe('EvaluationClient', () => {
       expect(seen).toStrictEqual({})
     })
 
+    it('treats empty agentId and logGroupName as not given (V-24)', async () => {
+      const { client, caller, seen } = evaluationClient(levels('SESSION'))
+
+      await client.run({ evaluatorIds: ['a'], sessionId: 'sess', agentId: 'x', logGroupName: '' })
+      expect(seen.create?.[0]).toBe('/aws/bedrock-agentcore/runtimes/x-DEFAULT')
+      await expect(client.run({ evaluatorIds: ['a'], sessionId: 'sess', agentId: '' })).rejects.toMatchObject({
+        kind: 'InvalidArgument',
+      })
+      expect(caller.operations()).toStrictEqual(['GetEvaluator', 'Evaluate'])
+    })
+
+    it.each([0, -60, Number.NaN, Number.POSITIVE_INFINITY])(
+      'raises InvalidArgument for lookBackTime %s, before any call (V-73)',
+      async (lookBackTime) => {
+        const { client, caller, seen } = evaluationClient({})
+
+        await expect(
+          client.run({ evaluatorIds: ['a'], sessionId: 'sess', agentId: 'x', lookBackTime })
+        ).rejects.toMatchObject({ kind: 'InvalidArgument' })
+        expect(caller.calls).toStrictEqual([])
+        expect(seen).toStrictEqual({})
+      }
+    )
+
     it('returns nothing without spans, with no lookups (V-25)', async () => {
       const { client, caller } = evaluationClient({}, [])
 
@@ -162,6 +186,56 @@ describe('EvaluationClient', () => {
       expect(caller.calls).toHaveLength(2)
     })
 
+    it.each([
+      ['updateEvaluator', 'UpdateEvaluator'],
+      ['deleteEvaluator', 'DeleteEvaluator'],
+    ] as const)('forgets the level after a successful %s', async (method, operation) => {
+      const { client, caller } = evaluationClient({
+        GetEvaluator: [{ level: 'SESSION' }, { level: 'TRACE' }],
+        [operation]: [serviceError('ConflictException'), {}],
+      })
+
+      await client.getEvaluatorLevel('a')
+      await expect(client[method]({ evaluatorId: 'a' })).rejects.toMatchObject({ code: 'ConflictException' })
+      await expect(client.getEvaluatorLevel('a')).resolves.toBe('SESSION')
+      await client[method]({ evaluatorId: 'a' })
+      await expect(client.getEvaluatorLevel('a')).resolves.toBe('TRACE')
+      expect(caller.operations()).toStrictEqual(['GetEvaluator', operation, operation, 'GetEvaluator'])
+    })
+
+    it('forgets the level when a waiter updates the evaluator', async () => {
+      const { client, caller } = evaluationClient({
+        GetEvaluator: [{ level: 'SESSION' }, { status: 'ACTIVE', level: 'TRACE' }],
+        UpdateEvaluator: [{ evaluatorId: 'a' }],
+      })
+
+      await client.getEvaluatorLevel('a')
+      await client.updateEvaluatorAndWait({ evaluatorId: 'a' })
+      await expect(client.getEvaluatorLevel('a')).resolves.toBe('TRACE')
+      expect(caller.operations()).toStrictEqual(['GetEvaluator', 'UpdateEvaluator', 'GetEvaluator', 'GetEvaluator'])
+    })
+
+    it('does not remember a level looked up while the evaluator was being updated', async () => {
+      let release!: () => void
+      const held = new Promise<void>((resolve) => (release = resolve))
+      const caller = new FakeCaller({ GetEvaluator: [{ level: 'SESSION' }, { level: 'TRACE' }], UpdateEvaluator: [{}] })
+      const slowCaller: typeof caller = Object.assign(Object.create(caller), {
+        call: async (...args: Parameters<FakeCaller['call']>) => {
+          const reply = await caller.call(...args)
+          if (args[1] === 'GetEvaluator' && caller.calls.length === 1) await held
+          return reply
+        },
+      })
+      const client = new EvaluationClient({ awsCaller: slowCaller, clock: new FakeClock() })
+
+      const lookup = client.getEvaluatorLevel('a')
+      await client.updateEvaluator({ evaluatorId: 'a' })
+      release()
+
+      await expect(lookup).resolves.toBe('SESSION')
+      await expect(client.getEvaluatorLevel('a')).resolves.toBe('TRACE')
+    })
+
     it('does not remember an unknown level', async () => {
       const { client, caller } = evaluationClient({ GetEvaluator: [{ level: 'AGENT' }, {}, { level: 'SESSION' }] })
 
@@ -215,7 +289,7 @@ describe('pass-through operations (V-23)', () => {
 
   it.each(Object.entries(PASSTHROUGH))('%s has exactly its operations and waiters', (name, services) => {
     const methods = Object.getOwnPropertyNames(CLIENTS[name as keyof typeof CLIENTS].prototype).filter(
-      (method) => !['constructor', 'run', 'getEvaluatorLevel'].includes(method)
+      (method) => !['constructor', 'run', 'getEvaluatorLevel', '_call'].includes(method)
     )
 
     const expected = [

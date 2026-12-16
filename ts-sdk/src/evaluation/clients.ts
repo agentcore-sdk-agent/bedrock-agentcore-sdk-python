@@ -150,6 +150,7 @@ abstract class ServiceClient {
 export class EvaluationClient extends ServiceClient {
   private readonly _spanCollectorFactory: SpanCollectorFactory
   private readonly _levels = new Map<string, Level>()
+  private readonly _levelChanges = new Map<string, number>()
 
   /**
    * @param options - Region, credentials, user agent and dependencies
@@ -165,18 +166,21 @@ export class EvaluationClient extends ServiceClient {
    *
    * @param params - Evaluators, session, where its spans are, and reference inputs
    * @returns Every `Evaluate` result, in request order; none when the session has no spans
-   * @throws EvaluationError `InvalidArgument` without `agentId` or `logGroupName`, `InvalidLevel`, or the first
-   * `ServiceError`
+   * @throws EvaluationError `InvalidArgument` without `agentId` or `logGroupName` or for a `lookBackTime` that isn't
+   * positive, `InvalidLevel`, or the first `ServiceError`
    */
   async run(params: RunParams): Promise<EvaluationResult[]> {
-    const { evaluatorIds, sessionId, agentId, logGroupName, traceId, referenceInputs } = params
+    const { evaluatorIds, sessionId, agentId, logGroupName, traceId, referenceInputs, lookBackTime } = params
+    if (lookBackTime !== undefined && !(Number.isFinite(lookBackTime) && lookBackTime > 0)) {
+      throw new EvaluationError('InvalidArgument', 'lookBackTime must be a positive number of seconds')
+    }
     let logGroup = logGroupName
-    if (logGroup === undefined) {
-      if (agentId === undefined) throw new EvaluationError('InvalidArgument', 'Give agentId or logGroupName')
+    if (!logGroup) {
+      if (!agentId) throw new EvaluationError('InvalidArgument', 'Give agentId or logGroupName')
       logGroup = CONSTANTS.logGroupTemplate.replace('{agentId}', () => agentId)
     }
     const now = this._clock.now()
-    const lookBackSeconds = params.lookBackTime ?? CONSTANTS.runLookBackSeconds
+    const lookBackSeconds = lookBackTime ?? CONSTANTS.runLookBackSeconds
     const { maxWaitSeconds, pollIntervalSeconds } = COLLECTOR.runDefaults
     const spans = await this._spanCollectorFactory
       .create(logGroup, maxWaitSeconds, pollIntervalSeconds)
@@ -193,8 +197,19 @@ export class EvaluationClient extends ServiceClient {
     return results
   }
 
+  protected override async _call<T>(operation: string, params: object): Promise<T> {
+    const response = await super._call<T>(operation, params)
+    if (operation === 'UpdateEvaluator' || operation === 'DeleteEvaluator') {
+      const { evaluatorId } = params as { evaluatorId: string }
+      this._levels.delete(evaluatorId)
+      this._levelChanges.set(evaluatorId, (this._levelChanges.get(evaluatorId) ?? 0) + 1)
+    }
+    return response
+  }
+
   /**
-   * Returns an evaluator's level from `GetEvaluator`, remembered for this client once known.
+   * Returns an evaluator's level from `GetEvaluator`, remembered for this client once known, until this
+   * client updates or deletes the evaluator.
    *
    * @param evaluatorId - Evaluator to look up
    * @returns Its level
@@ -203,11 +218,13 @@ export class EvaluationClient extends ServiceClient {
   async getEvaluatorLevel(evaluatorId: string): Promise<Level> {
     const known = this._levels.get(evaluatorId)
     if (known !== undefined) return known
+    const changes = this._levelChanges.get(evaluatorId)
     const { level } = await this._call<{ level?: unknown }>('GetEvaluator', { evaluatorId })
     if (!CONSTANTS.levels.includes(level as Level)) {
       throw new EvaluationError('InvalidLevel', `Evaluator ${evaluatorId} has unknown level ${String(level)}`)
     }
-    this._levels.set(evaluatorId, level as Level)
+    // An update or delete that finished during the lookup may have changed the level.
+    if (this._levelChanges.get(evaluatorId) === changes) this._levels.set(evaluatorId, level as Level)
     return level as Level
   }
 

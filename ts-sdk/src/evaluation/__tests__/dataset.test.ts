@@ -2,9 +2,13 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { FileDatasetProvider, parseDataset } from '../dataset.js'
+import { DatasetClient } from '../clients.js'
+import { DatasetManagementServiceProvider, FileDatasetProvider, parseDataset } from '../dataset.js'
+import { FakeCaller, serviceError } from './fakes.js'
+
+import type { HttpGetter } from '../dependencies.js'
 
 import type { EvaluationError } from '../errors.js'
 
@@ -170,5 +174,89 @@ describe('FileDatasetProvider', () => {
 
     expect((await new FileDatasetProvider(jsonl).getDataset()).scenarios[0]!.scenarioId).toBe('café')
     expect((await new FileDatasetProvider(other).getDataset()).scenarios[0]!.scenarioId).toBe('b')
+  })
+})
+
+describe('DatasetManagementServiceProvider (V-43)', () => {
+  const URL = 'https://bucket.s3.amazonaws.com/ds.jsonl'
+
+  function provider(reply: Record<string, unknown> | Error, body: Uint8Array | Error, versionId?: string) {
+    const caller = new FakeCaller({ GetDataset: [reply] })
+    const downloads: string[] = []
+    const httpGetter: HttpGetter = {
+      get: async (url) => {
+        downloads.push(url)
+        if (body instanceof Error) throw body
+        return body
+      },
+    }
+    const client = new DatasetClient({ awsCaller: caller })
+    const options = { datasetId: 'ds', client, httpGetter, ...(versionId ? { versionId } : {}) }
+    return { provider: new DatasetManagementServiceProvider(options), caller, downloads }
+  }
+  const text = (value: string): Uint8Array => new globalThis.TextEncoder().encode(value)
+
+  it('reads the draft as JSON Lines from the download URL', async () => {
+    const {
+      provider: p,
+      caller,
+      downloads,
+    } = provider({ downloadUrl: URL }, text('{"scenario_id": "a", "input": "hi"}\n'))
+
+    await expect(p.getDataset()).resolves.toStrictEqual({
+      scenarios: [{ type: 'predefined', scenarioId: 'a', turns: [{ input: 'hi' }] }],
+    })
+    expect(caller.calls.map((call) => call.params)).toStrictEqual([{ datasetId: 'ds' }])
+    expect(downloads).toStrictEqual([URL])
+  })
+
+  it('asks for the given version', async () => {
+    const { provider: p, caller } = provider({ downloadUrl: URL }, text('{"scenario_id": "a", "input": "hi"}'), '3')
+
+    await p.getDataset()
+    expect(caller.calls[0]!.params).toStrictEqual({ datasetId: 'ds', datasetVersion: '3' })
+  })
+
+  it('raises InvalidDataset without a download URL, fetching nothing', async () => {
+    const { provider: p, downloads } = provider({ status: 'CREATING' }, text(''))
+
+    await expect(p.getDataset()).rejects.toMatchObject({ kind: 'InvalidDataset' })
+    expect(downloads).toStrictEqual([])
+  })
+
+  it('raises DownloadFailed for any download error, keeping it as the cause', async () => {
+    const cause = new Error('HTTP 403')
+    const { provider: p } = provider({ downloadUrl: URL }, cause)
+
+    await expect(p.getDataset()).rejects.toMatchObject({ kind: 'DownloadFailed', cause })
+  })
+
+  it('raises InvalidDataset for a body that is not UTF-8 or breaks the dataset rules', async () => {
+    await expect(provider({ downloadUrl: URL }, new Uint8Array([0xff])).provider.getDataset()).rejects.toMatchObject({
+      kind: 'InvalidDataset',
+    })
+    await expect(provider({ downloadUrl: URL }, text('{"input": "hi"}')).provider.getDataset()).rejects.toMatchObject({
+      kind: 'InvalidDataset',
+    })
+  })
+
+  it('propagates a GetDataset service error', async () => {
+    const { provider: p } = provider(serviceError('ResourceNotFoundException'), text(''))
+
+    await expect(p.getDataset()).rejects.toMatchObject({ kind: 'ServiceError', code: 'ResourceNotFoundException' })
+  })
+
+  it('downloads with fetch by default', async () => {
+    const fetch = vi.fn(async () => new Response('{"scenario_id": "a", "input": "hi"}'))
+    vi.stubGlobal('fetch', fetch)
+    try {
+      const client = new DatasetClient({ awsCaller: new FakeCaller({ GetDataset: [{ downloadUrl: URL }] }) })
+      const dataset = await new DatasetManagementServiceProvider({ datasetId: 'ds', client }).getDataset()
+
+      expect(dataset.scenarios.map((scenario) => scenario.scenarioId)).toStrictEqual(['a'])
+      expect(fetch).toHaveBeenCalledWith(URL, expect.anything())
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

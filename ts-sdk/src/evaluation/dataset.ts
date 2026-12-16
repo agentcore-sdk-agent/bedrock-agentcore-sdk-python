@@ -1,13 +1,16 @@
 /**
- * Dataset files and their parsing (spec/evaluation/core.md 3).
+ * Dataset files, the dataset service, and dataset parsing (spec/evaluation/core.md 3, workflows.md 4).
  */
 
 import { readFile } from 'node:fs/promises'
 
+import { DatasetClient } from './clients.js'
 import { DATASETS } from './constants.js'
-import { EvaluationError } from './errors.js'
+import { fetchHttpGetter } from './dependencies.js'
+import { EvaluationError, errorText } from './errors.js'
 import { parseJson } from './json.js'
 
+import type { HttpGetter } from './dependencies.js'
 import type { ActorProfile, Dataset, Json, PredefinedScenario, Scenario, SimulatedScenario, Turn } from './types.js'
 
 type JsonObject = { [key: string]: Json }
@@ -48,6 +51,16 @@ export function parseDataset(text: string, jsonLines: boolean): Dataset {
 }
 
 /**
+ * A source of a dataset.
+ */
+export interface DatasetProvider {
+  /**
+   * Reads the dataset.
+   */
+  getDataset(): Promise<Dataset>
+}
+
+/**
  * Reads a dataset file as UTF-8; a path ending in `.jsonl` is read as JSON Lines.
  *
  * @example
@@ -55,7 +68,7 @@ export function parseDataset(text: string, jsonLines: boolean): Dataset {
  * const dataset = await new FileDatasetProvider('scenarios.jsonl').getDataset()
  * ```
  */
-export class FileDatasetProvider {
+export class FileDatasetProvider implements DatasetProvider {
   private readonly _path: string
 
   /**
@@ -75,6 +88,86 @@ export class FileDatasetProvider {
   async getDataset(): Promise<Dataset> {
     const text = await readFile(this._path, 'utf8')
     return parseDataset(text, this._path.endsWith(DATASETS.jsonlExtension))
+  }
+}
+
+/**
+ * Options for {@link DatasetManagementServiceProvider}.
+ */
+export interface DatasetManagementServiceProviderOptions {
+  /**
+   * Dataset to read.
+   */
+  datasetId: string
+
+  /**
+   * Version to read. Defaults to the draft.
+   */
+  versionId?: string
+
+  /**
+   * Client for `GetDataset`. Defaults to a `DatasetClient` with the default region and credentials.
+   */
+  client?: DatasetClient
+
+  /**
+   * Downloads the dataset file. Defaults to an unsigned `fetch` that aborts after 60 seconds.
+   */
+  httpGetter?: HttpGetter
+}
+
+/**
+ * Reads a dataset stored in the AgentCore dataset service.
+ *
+ * @example
+ * ```typescript
+ * const dataset = await new DatasetManagementServiceProvider({ datasetId: 'ds-1', versionId: '3' }).getDataset()
+ * ```
+ */
+export class DatasetManagementServiceProvider implements DatasetProvider {
+  private readonly _datasetId: string
+  private readonly _versionId: string | undefined
+  private readonly _client: DatasetClient
+  private readonly _httpGetter: HttpGetter
+
+  /**
+   * @param options - Dataset, version and dependencies
+   */
+  constructor(options: DatasetManagementServiceProviderOptions) {
+    this._datasetId = options.datasetId
+    this._versionId = options.versionId
+    this._client = options.client ?? new DatasetClient()
+    this._httpGetter = options.httpGetter ?? fetchHttpGetter
+  }
+
+  /**
+   * Calls `GetDataset`, downloads its JSON Lines file and parses it.
+   *
+   * @returns The dataset
+   * @throws EvaluationError `InvalidDataset` for a response without `downloadUrl` or a file that breaks the dataset
+   *   rules, `DownloadFailed`, or `ServiceError`
+   */
+  async getDataset(): Promise<Dataset> {
+    const { downloadUrl, status } = await this._client.getDataset({
+      datasetId: this._datasetId,
+      ...(this._versionId !== undefined ? { datasetVersion: this._versionId } : {}),
+    })
+    if (!downloadUrl) invalid(`GetDataset response for ${this._datasetId} has no downloadUrl (status ${status})`)
+    let body: Uint8Array
+    try {
+      body = await this._httpGetter.get(downloadUrl)
+    } catch (err) {
+      throw new EvaluationError('DownloadFailed', `Downloading dataset ${this._datasetId} failed: ${errorText(err)}`, {
+        cause: err,
+      })
+    }
+    let text: string
+    try {
+      text = new globalThis.TextDecoder('utf-8', { fatal: true }).decode(body)
+    } catch (err) {
+      invalid(`Dataset ${this._datasetId} is not valid UTF-8`, err)
+    }
+    return parseDataset(text, true)
   }
 }
 

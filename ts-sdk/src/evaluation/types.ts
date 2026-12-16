@@ -341,15 +341,15 @@ export interface EvaluationRunConfig {
   /**
    * Evaluators to run on each scenario.
    */
-  evaluatorIds: string[]
+  evaluatorIds: readonly string[]
 
   /**
-   * Maximum number of scenarios run at once.
+   * Maximum number of scenarios run at once. Defaults to 5.
    */
   maxConcurrentScenarios?: number
 
   /**
-   * Seconds to wait after the scenarios before evaluating.
+   * Seconds to wait after the scenarios before evaluating. Defaults to 180.
    */
   evaluationDelaySeconds?: number
 }
