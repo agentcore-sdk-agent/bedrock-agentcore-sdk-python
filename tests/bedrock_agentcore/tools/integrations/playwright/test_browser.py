@@ -1639,3 +1639,19 @@ def test_exit_right_after_a_close_on_the_loop_thread_still_stops_the_session(tmp
         """
     )
     assert _run_marker_script(tmp_path, body).read_text() == "stopped"
+
+
+async def test_close_right_after_a_background_r13_close_still_stops_playwright(fake, timed, monkeypatch):
+    monkeypatch.setattr(browser_module, "_CDP_TIMEOUT_SECONDS", 0.2)
+    monkeypatch.setattr(browser_module, "_STEP_TIMEOUT_SECONDS", 0.3)
+    await timed.get_text()
+    page(timed).text_content.side_effect = hang
+    fake.browsers[0].contexts[0].cdp.send.side_effect = hang
+    fake.browsers[0].cdp.send.side_effect = hang  # frozen: the probe fails, so the session is lost
+    fake.browsers[0].close.side_effect = hang
+    fake.on_stop = lambda _client: time.sleep(1)  # slower than close() waits for the background close
+    with pytest.raises(RuntimeError, match="lost its connection"):
+        await timed.get_text()
+    await timed.aclose()
+    fake.playwright.stop.assert_awaited_once()
+    assert fake.clients[0].stopped

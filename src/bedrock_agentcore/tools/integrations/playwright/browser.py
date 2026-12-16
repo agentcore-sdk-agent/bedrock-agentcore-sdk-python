@@ -768,9 +768,11 @@ class _DriverState:
             sessions = list(self.sessions.values())
             self.sessions.clear()
             creating = list(self.creating.values())
+        # Sessions lost to a drop may still be closing (R13); a slow stop() is left to the live-client stops.
+        lost = [asyncio.wait(list(self.background), timeout=_STEP_TIMEOUT_SECONDS)] if self.background else []
         await asyncio.gather(
             *creating,  # their owners close and stop them
-            *list(self.background),  # sessions lost to a drop, still closing (R13)
+            *lost,
             *(_best_effort(f"close session {s.name}", s.close) for s in sessions),  # each limited (R12)
             return_exceptions=True,
         )
@@ -926,10 +928,13 @@ class PlaywrightBrowser:
             raise RuntimeError("The browser tools have been closed")
         session.stopper = _ClientStopper(client, name, state.clients, state.clients_lock)  # tracked before start
 
-        began = threading.Event()
+        start_lock, began, abandoned = threading.Lock(), [False], [False]
 
         def start() -> None:
-            began.set()
+            with start_lock:  # atomic with the check in the except path below
+                if abandoned[0]:
+                    return
+                began[0] = True
             try:
                 client.start(
                     identifier=self.identifier,
@@ -947,8 +952,10 @@ class PlaywrightBrowser:
             await asyncio.to_thread(start)
             await session.connect(playwright)
         except BaseException:
-            if not began.is_set():  # no executor at interpreter exit; a running start() marks this itself
-                session.stopper.start_finished()
+            with start_lock:  # start() never ran (e.g. no executor at exit); a running one marks this itself
+                if not began[0]:
+                    abandoned[0] = True
+                    session.stopper.start_finished()
             await session.close()
             await _stop_in_thread(session.stopper)
             raise
