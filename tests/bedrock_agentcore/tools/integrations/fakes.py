@@ -118,6 +118,7 @@ class FakeBrowserClient:
         self.threads = []
         self.start_kwargs = None
         self.stopped = False
+        self.active = False
         env.clients.append(self)
 
     def start(self, **kwargs):
@@ -125,6 +126,7 @@ class FakeBrowserClient:
         self.start_kwargs = kwargs
         if self.env.on_start:
             self.env.on_start(self)
+        self.active = True
         return "session-id"
 
     def generate_ws_headers(self):
@@ -134,9 +136,12 @@ class FakeBrowserClient:
     def stop(self):
         self.threads.append(threading.current_thread())
         self.env.events.append(("stop", self))
+        if self.env.on_stop:
+            self.env.on_stop(self)
         if self.env.stop_error:
             raise self.env.stop_error
-        self.stopped = True
+        if self.active:  # like BrowserClient.stop: a no-op without a started session
+            self.active, self.stopped = False, True
         return True
 
 
@@ -148,6 +153,7 @@ class FakeEnv:
         self.browsers = []
         self.events = []
         self.on_start = None
+        self.on_stop = None
         self.stop_error = None
         self.next_browsers = []
         self.playwright = SimpleNamespace(

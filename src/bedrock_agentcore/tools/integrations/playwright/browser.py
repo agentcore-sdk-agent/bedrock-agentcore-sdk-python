@@ -15,7 +15,7 @@ from collections import OrderedDict, deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, Literal, Optional, Union
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Literal, Optional, TypeVar, Union
 
 from bedrock_agentcore.tools.browser_client import BrowserClient
 
@@ -25,6 +25,8 @@ if TYPE_CHECKING:
     from playwright.async_api import Browser, BrowserContext, Page, Playwright, Request, Response
 
 logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
 
 INSTALL_HINT = "pip install 'bedrock-agentcore[strands-agents-browser]'"
 DEFAULT_SESSION = "default"
@@ -75,10 +77,10 @@ def truncate(text: str, limit: Optional[int]) -> tuple[str, bool]:
 
 def _serialised_result(value: Any, limit: Optional[int]) -> dict[str, Any]:
     try:
-        serialised = json.dumps(value)
+        serialised = json.dumps(value, ensure_ascii=False, allow_nan=False)
     except (TypeError, ValueError):
         value = repr(value)
-        serialised = json.dumps(value)
+        serialised = json.dumps(value, ensure_ascii=False)
     cut, truncated = truncate(serialised, limit)
     return {"result": cut if truncated else value, "truncated": truncated}
 
@@ -95,6 +97,13 @@ def _navigation_error(url: str, error: Exception) -> Exception:
         if code in text:
             return RuntimeError(message.format(url=url))
     return error
+
+
+async def _shielded(coro: Awaitable[T]) -> T:
+    """Await ``coro`` in a task that keeps running if the caller is cancelled."""
+    task = asyncio.ensure_future(coro)
+    task.add_done_callback(lambda t: t.cancelled() or t.exception())
+    return await asyncio.shield(task)
 
 
 async def _best_effort(what: str, step: Callable[[], Awaitable[Any]]) -> None:
@@ -357,8 +366,7 @@ class _NetworkRecorder:
             while capture.entries and not full:
                 entry = _render_entry(capture.entries[0])
                 info["requests"].append(entry)
-                size = len(json.dumps(payload))
-                if budget is not None and size > budget:
+                if budget is not None and len(json.dumps(payload)) > budget:
                     full = True
                     if taken:
                         info["requests"].pop()
@@ -456,6 +464,8 @@ class _Session:
 
     def new_tab_id(self) -> str:
         self._tab_counter += 1
+        while f"tab_{self._tab_counter}" in self.tabs:  # skip ids the caller chose
+            self._tab_counter += 1
         return f"tab_{self._tab_counter}"
 
     def track(self, page: "Page", tab_id: Optional[str] = None, activate: bool = False) -> str:
@@ -485,10 +495,18 @@ class _Session:
 
     async def connect(self, playwright: "Playwright") -> None:
         url, headers = await asyncio.to_thread(self.client.generate_ws_headers)
-        self.browser = await playwright.chromium.connect_over_cdp(url, headers=headers)
-        if not self.browser.contexts:
+        browser = await playwright.chromium.connect_over_cdp(url, headers=headers)
+        try:
+            await self._attach(browser)
+        except BaseException:
+            await _best_effort(f"close the browser of session {self.name}", browser.close)
+            raise
+        self.browser = browser
+
+    async def _attach(self, browser: "Browser") -> None:
+        if not browser.contexts:
             raise RuntimeError("The AgentCore browser session has no browser context")
-        context = self.browser.contexts[0]
+        context = browser.contexts[0]
         self.context = context
         self.tabs, self.active_tab_id = {}, None
         pages = list(context.pages)
@@ -552,6 +570,8 @@ class _DriverState:
         self.playwright_lock = asyncio.Lock()
         self.playwright: Optional["Playwright"] = None
         self.closed_explicitly = False
+        self.closing = False
+        self._cleanup_task: Optional[asyncio.Task[None]] = None
         self._cleanup_lock = threading.Lock()
         self._cleaned = False
 
@@ -582,6 +602,7 @@ class _DriverState:
             if self._cleaned:
                 return
             self._cleaned = True
+        self.closing = True
         if not self.closed_explicitly:
             logger.warning("PlaywrightBrowser was not closed; closing its browser sessions now. Call close() instead.")
         loop = self.loop.loop
@@ -589,8 +610,8 @@ class _DriverState:
             self.loop.stop(0)
             return
         if self.loop.in_loop_thread():
-            task = loop.create_task(self._cleanup_on_loop())
-            task.add_done_callback(lambda _: self.loop.stop(0))
+            self._cleanup_task = loop.create_task(self._cleanup_on_loop())
+            self._cleanup_task.add_done_callback(lambda _: self.loop.stop(0))
             return
         deadline = time.monotonic() + CLEANUP_TIMEOUT_SECONDS
         sessions = list(self.sessions.values())
@@ -696,17 +717,33 @@ class PlaywrightBrowser:
             raise
         return session
 
+    async def _register(self, name: str, description: str, must_be_new: bool) -> _Session:
+        """Create and register a session. Shielded, so a cancelled caller can't leak an AgentCore session."""
+        state = self._state
+
+        async def create() -> _Session:
+            async with state.registry_lock:
+                if state.closing:
+                    raise RuntimeError("The browser tools have been closed")
+                session = state.sessions.get(name)
+                if session is not None:
+                    if must_be_new:
+                        raise ValueError(f"Session '{name}' already exists")
+                    return session
+                session = await self._create_session(name, description)
+                state.sessions[name] = session
+                return session
+
+        return await _shielded(create())
+
     async def _session(self, session_name: Optional[str]) -> _Session:
         name = session_name or DEFAULT_SESSION
-        state = self._state
-        async with state.registry_lock:
-            session = state.sessions.get(name)
-            if session is None:
-                if name != DEFAULT_SESSION:
-                    raise ValueError(f"Session '{name}' not found. Create it with init_browser_session.")
-                session = await self._create_session(name, "Default session")
-                state.sessions[name] = session
+        session = self._state.sessions.get(name)
+        if session is not None:
             return session
+        if name != DEFAULT_SESSION:
+            raise ValueError(f"Session '{name}' not found. Create it with init_browser_session.")
+        return await self._register(name, "Default session", must_be_new=False)
 
     async def _on_loop(self, coro: Any) -> Any:
         return await self._state.loop.run(coro)
@@ -737,20 +774,14 @@ class PlaywrightBrowser:
     async def start_session(self, session_name: Optional[str] = None, description: str = "Default session") -> None:
         """Start a session; ``None`` starts the default session. An existing name is an error."""
         name = session_name or DEFAULT_SESSION
-        if name != DEFAULT_SESSION and not _SESSION_NAME_RE.match(name):
+        if name != DEFAULT_SESSION and not _SESSION_NAME_RE.fullmatch(name):
             raise ValueError("session_name must be 10-36 characters of lowercase letters, digits and hyphens")
 
-        async def run() -> None:
-            async with self._state.registry_lock:
-                if name in self._state.sessions:
-                    raise ValueError(f"Session '{name}' already exists")
-                self._state.sessions[name] = await self._create_session(name, description)
-
-        await self._on_loop(run())
+        await self._on_loop(self._register(name, description, must_be_new=True))
 
     async def init_browser_session(self, session_name: str, description: str) -> dict[str, Any]:
         """Create a named session."""
-        if not _SESSION_NAME_RE.match(session_name or ""):
+        if not _SESSION_NAME_RE.fullmatch(session_name or ""):
             raise ValueError("session_name must be 10-36 characters of lowercase letters, digits and hyphens")
         await self.start_session(session_name, description)
         return {"session_name": session_name, "description": description}
@@ -776,15 +807,23 @@ class PlaywrightBrowser:
         """Close one session and stop its AgentCore session; a missing session is not an error."""
         name = session_name or DEFAULT_SESSION
 
+        state = self._state
+
         async def run() -> None:
-            async with self._state.registry_lock:
-                session = self._state.sessions.pop(name, None)
-            if session is not None:
-                async with session.lock:
+            session = state.sessions.get(name)
+            if session is None:
+                return
+            async with session.lock:  # still registered while waiting, so close() can find it
+                async with state.registry_lock:
+                    if state.sessions.get(name) is not session:
+                        return
+                    del state.sessions[name]
+                try:
                     await session.close()
+                finally:
                     await asyncio.to_thread(_stop_client, session)
 
-        await self._on_loop(run())
+        await self._on_loop(_shielded(run()))
         return {"message": f"Closed session {name}"}
 
     async def stop_session(self, session_name: Optional[str] = None) -> None:
@@ -798,7 +837,10 @@ class PlaywrightBrowser:
             await page.goto(url)
             await page.wait_for_load_state("networkidle")
         except Exception as e:
-            raise _navigation_error(url, e) from e
+            error = _navigation_error(url, e)
+            if error is e:
+                raise
+            raise error from e
         return {"message": f"Navigated to {url}", "url": page.url, "title": await page.title()}
 
     async def navigate(self, url: str, session_name: Optional[str] = None) -> dict[str, Any]:
@@ -954,7 +996,7 @@ class PlaywrightBrowser:
             except Exception as e:
                 if "Illegal return statement" not in str(e):
                     raise
-                result = await page.evaluate(f"(function() {{ {script} }})()")
+                result = await page.evaluate(f"(function() {{\n{script}\n}})()")
                 wrapped = True
             payload = _serialised_result(result, self.max_content_chars)
             if wrapped:
@@ -974,10 +1016,18 @@ class PlaywrightBrowser:
             if tab_id is not None and tab_id in session.tabs:
                 raise ValueError(f"Tab '{tab_id}' already exists")
             assert session.context is not None
+            previous = session.active_tab_id
             page = await session.context.new_page()
             new_id = session.track(page, tab_id, activate=True)
             if url:
-                await self._goto(page, url)
+                try:
+                    await self._goto(page, url)
+                except BaseException:
+                    await _best_effort("close a tab", page.close)
+                    session.untrack(page)
+                    if previous in session.tabs:
+                        session.active_tab_id = previous
+                    raise
             return {"tab_id": new_id, "message": f"Created tab {new_id} and made it active"}
 
         return await self._act(session_name, run)
@@ -1088,7 +1138,7 @@ class PlaywrightBrowser:
             try:
                 result = await cdp.send(method, params or {})
             finally:
-                await _best_effort("detach a CDP session", cdp.detach)
+                await _best_effort("detach a CDP session", lambda: asyncio.wait_for(cdp.detach(), 5))
             return _serialised_result(result, self.max_content_chars)
 
         return await self._act(session_name, run)

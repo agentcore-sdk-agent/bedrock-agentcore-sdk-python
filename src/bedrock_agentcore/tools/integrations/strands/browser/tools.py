@@ -98,7 +98,11 @@ class BrowserTools:
         all_tools = {t.tool_name: t for factory in _FACTORIES for t in factory(self._driver)}
         for name, agent_tool in all_tools.items():
             setattr(self, name, agent_tool)
-        self.tools = [all_tools[name] for name in select_names(list(all_tools), include, exclude)]
+        try:
+            self.tools = [all_tools[name] for name in select_names(list(all_tools), include, exclude)]
+        except ValueError:
+            self._driver.close()
+            raise
 
     async def start_session(self, session_name: Optional[str] = None, description: str = "Default session") -> None:
         """Start a browser session ahead of time; ``None`` starts the default session."""

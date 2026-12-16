@@ -58,7 +58,15 @@ class LoopThread:
             raise
         if self.in_loop_thread():
             return await coro
-        return await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(coro, loop))
+        return await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(self._guard(coro), loop))
+
+    async def _guard(self, coro: Coroutine[Any, Any, T]) -> T:
+        try:
+            return await coro
+        except asyncio.CancelledError:
+            if self._stopped:  # cancelled by shutdown, not by the caller
+                raise RuntimeError("The browser tools have been closed") from None
+            raise
 
     def stop(self, timeout: float) -> None:
         """Stop the loop and, unless called from the loop thread, join the thread."""

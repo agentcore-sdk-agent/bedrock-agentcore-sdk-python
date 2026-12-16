@@ -7,13 +7,15 @@ import sys
 import textwrap
 import threading
 import weakref
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
+from bedrock_agentcore.tools.integrations.playwright import browser as browser_module
 from bedrock_agentcore.tools.integrations.playwright.browser import PlaywrightBrowser
 
-from ..fakes import FakeBrowser, FakeContext, FakeTimeoutError
+from ..fakes import FakeBrowser, FakeContext, FakePage, FakeTimeoutError
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
 
@@ -134,7 +136,7 @@ async def test_default_session_is_lazy_and_close_does_not_create_it(fake, driver
     assert list(driver._state.sessions) == ["default"]
 
 
-@pytest.mark.parametrize("name", ["short", "Upper-case-name", "a" * 37, "under_score_name", ""])
+@pytest.mark.parametrize("name", ["short", "Upper-case-name", "a" * 37, "under_score_name", "", "abcdefghij\n"])
 async def test_session_name_rules(fake, driver, name):
     with pytest.raises(ValueError, match="10-36"):
         await driver.init_browser_session(name, "d")
@@ -238,6 +240,31 @@ async def test_tabs(fake, driver):
     assert (await driver.new_tab())["tab_id"] == "tab_2"  # ids never repeat
 
 
+async def test_generated_ids_skip_caller_chosen_ids(fake, driver):
+    await driver.new_tab("tab_2")
+    popup = await on_loop(driver, fake.browsers[0].contexts[0].open_popup())
+    s = session(driver)
+    assert s.tab_id_of(popup) == "tab_3"
+    assert list(s.tabs) == ["main", "tab_2", "tab_3"]
+    assert s.active_tab_id == "tab_2"
+
+
+async def test_new_tab_with_failing_url_leaves_no_tab(fake, driver):
+    await driver.get_text()
+    fake.browsers[0].contexts[0].new_page.side_effect = None
+
+    async def failing_page():
+        new = FakePage(fake.browsers[0].contexts[0])
+        new.goto.side_effect = RuntimeError("net::ERR_NAME_NOT_RESOLVED")
+        return new
+
+    fake.browsers[0].contexts[0].new_page.side_effect = failing_page
+    with pytest.raises(RuntimeError, match="Could not resolve domain"):
+        await driver.new_tab("docs", url="https://nope.invalid")
+    s = session(driver)
+    assert (list(s.tabs), s.active_tab_id) == (["main"], "main")
+
+
 async def test_popups_are_tracked_but_not_activated(fake, driver):
     await driver.get_text()
     context = fake.browsers[0].contexts[0]
@@ -326,6 +353,63 @@ async def test_failed_reconnect_is_tried_once_and_not_replaced(fake, driver):
     assert list(driver._state.sessions) == ["default"]
 
 
+async def test_partial_reconnect_is_not_treated_as_connected(fake, driver):
+    await driver.get_text()
+    fake.browsers[0].connected = False
+    fake.next_browsers = [FakeBrowser(contexts=[]), FakeBrowser(FakeContext())]
+    with pytest.raises(RuntimeError, match="create a new session"):
+        await driver.get_text()
+    assert fake.browsers[1].close.await_count == 1
+    await driver.get_text()
+    assert fake.playwright.chromium.connect_over_cdp.await_count == 3
+
+
+# ---------------------------------------------------------------- cancellation
+
+
+async def test_cancelled_call_during_start_does_not_leak_the_session(fake, driver):
+    started, release = threading.Event(), threading.Event()
+    fake.on_start = lambda client: (started.set(), release.wait(5))
+    call = asyncio.ensure_future(driver.navigate("https://example.com"))
+    assert await asyncio.to_thread(started.wait, 5)
+    call.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await call
+    release.set()
+    await driver.get_text()  # the cancelled creation finished and registered the session
+    assert len(fake.clients) == 1
+    await asyncio.to_thread(driver.close)
+    assert fake.clients[0].stopped
+
+
+async def test_cancelled_close_still_stops_the_session(fake, driver):
+    await driver.get_text()
+    entered, release = asyncio.Event(), asyncio.Event()
+    stopped = threading.Event()
+    fake.on_stop = lambda client: stopped.set()
+
+    async def slow_goto(url):
+        entered.set()
+        await release.wait()
+
+    page(driver).goto.side_effect = slow_goto
+    busy = asyncio.ensure_future(driver.navigate("https://example.com"))
+    await on_loop(driver, entered.wait())
+    closing = asyncio.ensure_future(driver.close_browser_session())
+    await on_loop(driver, _yield())
+    closing.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await closing
+    await on_loop(driver, _release(release))
+    await busy
+    assert await asyncio.to_thread(stopped.wait, 5)
+    assert driver._state.sessions == {}
+
+
+async def _yield():
+    await asyncio.sleep(0)
+
+
 # ---------------------------------------------------------------- T8: navigation
 
 
@@ -370,7 +454,9 @@ def _writing_screenshot(path, full_page=False):
     Path(path).write_bytes(b"img")
 
 
-async def test_screenshot_saved_with_absolute_path(fake, driver, tmp_path):
+async def test_screenshot_saved_with_absolute_path(fake, driver, tmp_path, monkeypatch):
+    frozen = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    monkeypatch.setattr(browser_module, "datetime", type("Frozen", (), {"now": staticmethod(lambda tz: frozen)}))
     await driver.get_text()
     page(driver).screenshot.side_effect = _writing_screenshot
     first = await driver.screenshot()
@@ -379,7 +465,7 @@ async def test_screenshot_saved_with_absolute_path(fake, driver, tmp_path):
     for result in (first, second):
         path = Path(result["path"])
         assert path.is_absolute() and path.exists() and path.parent == tmp_path / "shots"
-        assert path.suffix == ".png"
+        assert path.name.startswith("screenshot_20260102T030405_") and path.suffix == ".png"
         assert result["message"] == f"Screenshot saved as {path}"
     page(driver).screenshot.assert_awaited_with(path=second["path"], full_page=False)
 
@@ -441,6 +527,8 @@ async def test_evaluate_and_cdp_truncation(fake):
         await driver.get_text()
         page(driver).evaluate.return_value = {"k": "v"}
         assert await driver.evaluate("x") == {"result": {"k": "v"}, "truncated": False}
+        page(driver).evaluate.return_value = "日本"
+        assert await driver.evaluate("x") == {"result": "日本", "truncated": False}
         page(driver).evaluate.return_value = ["a" * 20]
         assert await driver.evaluate("x") == {"result": '["aaaaaaaa... [truncated 14 chars]', "truncated": True}
         fake.browsers[0].contexts[0].cdp.send.return_value = {"data": "z" * 50}

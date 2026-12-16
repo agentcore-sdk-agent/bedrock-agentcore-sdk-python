@@ -264,10 +264,12 @@ async def test_evaluate_retry_and_repr(fake, browser):
     page = main_page(browser)
     page.evaluate.side_effect = [RuntimeError("SyntaxError: Illegal return statement"), 7]
     assert ok(await browser.evaluate(script="return 7")) == {"result": 7, "truncated": False, "wrapped": True}
-    assert page.evaluate.await_args.args == ("(function() { return 7 })()",)
+    assert page.evaluate.await_args.args == ("(function() {\nreturn 7\n})()",)
     page.evaluate.side_effect = None
     page.evaluate.return_value = {1, 2}
     assert ok(await browser.evaluate(script="s")) == {"result": "{1, 2}", "truncated": False}
+    page.evaluate.return_value = float("nan")
+    assert ok(await browser.evaluate(script="s")) == {"result": "nan", "truncated": False}
 
 
 async def test_get_html_selector(fake, browser):
@@ -340,6 +342,13 @@ def test_include_exclude(fake):
     for kwargs in ({"include": ["nope"]}, {"exclude": ["nope"]}, {"include": ["navigate"], "exclude": ["back"]}):
         with pytest.raises(ValueError):
             BrowserTools("us-west-2", **kwargs)
+
+
+def test_invalid_subset_does_not_warn_about_cleanup(fake, caplog):
+    with caplog.at_level(logging.WARNING), pytest.raises(ValueError):
+        BrowserTools("us-west-2", include=["bogus"])
+    gc.collect()
+    assert "not closed" not in caplog.text
 
 
 def test_options_are_keyword_only(fake):

@@ -252,6 +252,22 @@ async def test_unreadable_bodies_give_null_and_keep_the_entry(fake, driver):
     assert (second["failure"], second["status"], second["response_body"]) == ("net::ERR_FAILED", None, None)
 
 
+async def test_budget_is_skipped_without_limit(fake, monkeypatch):
+    from bedrock_agentcore.tools.integrations.playwright import browser as module
+
+    driver = PlaywrightBrowser("us-west-2", max_content_chars=None)
+    try:
+        await driver.network_intercept("start", API)
+        for i in range(3):
+            await record(driver, FakeRequest(url=f"https://example.com/api/{i}"))
+        dumps = []
+        monkeypatch.setattr(module.json, "dumps", lambda *a, **k: dumps.append(1) or "")
+        assert len((await read(driver))["captures"][API]["requests"]) == 3
+        assert dumps == []
+    finally:
+        driver.close()
+
+
 async def test_long_fields_are_cut(fake, driver):
     await driver.network_intercept("start", API, capture_bodies=True)
     request = FakeRequest(url="https://example.com/api/" + "u" * 3000)
@@ -380,6 +396,7 @@ async def test_closing_session_discards_buffers(fake, started):
     driver = started
     await record(driver, FakeRequest())
     context = context_of(driver)
+    network = driver._state.sessions["default"].network
     await driver.close_browser_session()
     context.unroute.assert_awaited_once()
-    assert (await read(driver)) == {"captures": {}}
+    assert (network.captures, network.pending) == ({}, {})
