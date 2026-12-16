@@ -396,6 +396,40 @@ async def test_drop_during_an_action_fails_it_and_the_next_action_reports_it(fak
     assert str(e.value) == LOST_DEFAULT and fake.clients[0].stopped
 
 
+async def test_slow_close_after_a_drop_still_returns_the_r13_error(fake, timed):
+    await timed.get_text()
+    fake.on_stop = lambda client: time.sleep(0.6)  # longer than the 0.2 s action limit
+    fake.browsers[0].connected = False
+    with pytest.raises(RuntimeError) as e:
+        await timed.get_text()
+    assert str(e.value) == LOST_DEFAULT
+    for _ in range(50):  # the close is shielded, so it finishes after the call returned
+        if fake.clients[0].stopped:
+            break
+        await asyncio.sleep(0.05)
+    assert [event for event in fake.events if event[0] == "stop"] == [("stop", fake.clients[0])]
+    assert fake.clients[0].stopped and timed._state.sessions == {}
+
+
+async def test_cdp_session_for_a_tab_closed_meanwhile_is_not_kept(fake, driver):
+    await driver.get_text()
+    release = asyncio.Event()
+    context = fake.browsers[0].contexts[0]
+    opened = context.new_cdp_session.side_effect
+
+    async def slow(p):
+        await release.wait()
+        return opened(p)
+
+    context.new_cdp_session.side_effect = slow
+    await driver.new_tab("x")
+    new = page(driver, "x")
+    await driver.close_tab("x")
+    await on_loop(driver, _release(release))
+    await on_loop(driver, asyncio.sleep(0))
+    assert new not in session(driver).cdp_sessions
+
+
 async def test_failing_cdp_session_when_a_tab_is_added_does_not_fail_the_action(fake, driver, caplog):
     await driver.get_text()
     fake.browsers[0].contexts[0].new_cdp_session.side_effect = RuntimeError("cdp")

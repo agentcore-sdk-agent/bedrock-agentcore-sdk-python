@@ -319,12 +319,12 @@ class _NetworkRecorder:
             )
         return {"request_body": request_body, "response_body": response_body}
 
-    def _close_pending(self, failure: str, patterns: Optional[list[str]] = None) -> None:
+    def _close_pending(self, patterns: list[str]) -> None:
         for request, record in list(self.pending.items()):
-            for pattern in [p for p in record.patterns if patterns is None or p in patterns]:
+            for pattern in [p for p in record.patterns if p in patterns]:
                 capture = self.captures.get(pattern)
                 if capture is not None:
-                    entry = self._entry(record, failure, record.response)
+                    entry = self._entry(record, "in flight at stop", record.response)
                     if capture.capture_bodies:
                         entry.update(request_body=None, response_body=None)
                     capture.add(entry)
@@ -418,7 +418,7 @@ class _NetworkRecorder:
         patterns = self._check_patterns(pattern)
         for p in patterns:
             await self._unroute(self.captures[p])
-        self._close_pending("in flight at stop", patterns)
+        self._close_pending(patterns)
         payload = self.take(patterns, budget, stopping=True)
         for p in patterns:
             del self.captures[p]
@@ -809,14 +809,16 @@ class PlaywrightBrowser:
     ) -> dict[str, Any]:
         """Run ``action`` under the session lock; ``tool`` names it for the R21 time limit (``None``: no limit)."""
         session: Optional[_Session] = None
+        lost = False
 
         async def run() -> dict[str, Any]:
-            nonlocal session
+            nonlocal session, lost
             session = await self._session(session_name)
             async with session.lock:
                 if session.closed:
                     raise RuntimeError(f"Session '{session.name}' was closed")
                 if not session.connected():  # R13: no reconnect; stop the AgentCore session
+                    lost = True
                     await _shielded(self._discard(session))
                     raise session.lost_connection_error()
                 if not session.tabs:  # R14: after every tab closed, the next action opens a new main page
@@ -828,6 +830,8 @@ class PlaywrightBrowser:
             try:
                 return await asyncio.wait_for(run(), timeout)
             except asyncio.TimeoutError:
+                if lost and session is not None:  # the model must get the R13 error, even if closing was slow
+                    raise session.lost_connection_error() from None
                 if session is not None:
                     await session.interrupt()
                 raise RuntimeError(
