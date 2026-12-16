@@ -1,6 +1,7 @@
 """Playwright driver for AgentCore Browser sessions."""
 
 import asyncio
+import atexit
 import inspect
 import json
 import logging
@@ -93,7 +94,7 @@ def _serialised_result(value: Any, limit: Optional[int]) -> dict[str, Any]:
         if not _is_plain_json(value):
             raise TypeError
         serialised = json.dumps(value, ensure_ascii=False, allow_nan=False)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):  # RecursionError: a self-referencing object
         value = repr(value)
         serialised = json.dumps(value, ensure_ascii=False)
     cut, truncated = truncate(serialised, limit)
@@ -104,6 +105,26 @@ def _check_positive(**values: Optional[int]) -> None:
     for name, value in values.items():
         if value is not None and value <= 0:
             raise ValueError(f"{name} must be a positive number of milliseconds")
+
+
+async def _acquire(lock: asyncio.Lock, timeout: Optional[float], tool: Optional[str]) -> None:
+    """Acquire ``lock`` within ``timeout``. Unlike ``wait_for`` on Python < 3.12, never swallows a cancellation."""
+    acquiring = asyncio.ensure_future(lock.acquire())
+
+    def give_back(task: Any) -> None:
+        if not task.cancelled() and task.exception() is None:
+            lock.release()
+
+    try:
+        done, _ = await asyncio.wait({acquiring}, timeout=timeout)
+    except asyncio.CancelledError:
+        acquiring.cancel()
+        acquiring.add_done_callback(give_back)
+        raise
+    if not done:
+        acquiring.cancel()
+        acquiring.add_done_callback(give_back)
+        raise _timeout_error(tool, timeout)
 
 
 def _timeout_error(tool: Optional[str], timeout: Optional[float]) -> RuntimeError:
@@ -125,6 +146,18 @@ async def _shielded(coro: Awaitable[T]) -> T:
     task = asyncio.ensure_future(coro)
     task.add_done_callback(lambda t: t.cancelled() or t.exception())
     return await asyncio.shield(task)
+
+
+def _background(state: "_DriverState", coro: Awaitable[Any]) -> None:
+    """Run ``coro`` in a task kept until it ends; close() waits for it (R16a stops its client anyway)."""
+    task = asyncio.ensure_future(coro)
+    state.background.add(task)
+
+    def done(t: "asyncio.Future[Any]") -> None:
+        state.background.discard(t)
+        t.cancelled() or t.exception()
+
+    task.add_done_callback(done)
 
 
 async def _best_effort(what: str, step: Callable[[], Awaitable[Any]]) -> None:
@@ -446,8 +479,7 @@ class _NetworkRecorder:
 
     async def stop(self, pattern: Optional[str], budget: Optional[int]) -> dict[str, Any]:
         patterns = self._check_patterns(pattern)
-        for p in patterns:
-            await self._unroute(self.captures[p])
+        await asyncio.gather(*(self._unroute(self.captures[p]) for p in patterns))  # each limited to 5 s
         self._close_pending("in flight at stop", patterns)
         payload = self.take(patterns, budget, stopping=True)
         for p in patterns:
@@ -660,16 +692,18 @@ class _ClientStopper:
 
     def stop(self, timeout: Optional[float] = None) -> None:
         """Call ``stop()`` once ``start()`` has returned; a second caller waits for the first."""
-        with self._lock:
+        if not self._start_done.wait(timeout):
+            return  # start() is still running; its closing check stops the session
+        with self._lock:  # claimed only after start(), so whoever claims it always finishes
             first, self._called = not self._called, True
         if not first:
             self._done.wait(timeout)
             return
         try:
-            self._start_done.wait(timeout)
             self.client.stop()
         except Exception as e:
-            code = getattr(e, "response", {}).get("Error", {}).get("Code")
+            response = getattr(e, "response", None)  # None for botocore network errors
+            code = response.get("Error", {}).get("Code") if isinstance(response, dict) else None
             if code not in _ALREADY_STOPPED:
                 logger.warning("Failed to stop AgentCore browser session %s: %s", self.name, type(e).__name__)
         finally:
@@ -712,6 +746,7 @@ class _DriverState:
         self.closed_explicitly = False
         self.closing = False
         self.clients: set[_ClientStopper] = set()  # started and not yet stopped (R16a)
+        self.background: set[asyncio.Future[Any]] = set()
         self.clients_lock = threading.Lock()
         self._cleanup_task: Optional[asyncio.Task[None]] = None
         self._cleanup_lock = threading.Lock()
@@ -735,6 +770,7 @@ class _DriverState:
             creating = list(self.creating.values())
         await asyncio.gather(
             *creating,  # their owners close and stop them
+            *list(self.background),  # sessions lost to a drop, still closing (R13)
             *(_best_effort(f"close session {s.name}", s.close) for s in sessions),  # each limited (R12)
             return_exceptions=True,
         )
@@ -754,23 +790,34 @@ class _DriverState:
             if not self.loop.in_loop_thread():
                 self._cleanup_done.wait(CLEANUP_TIMEOUT_SECONDS)
             return
+        finished = True
         try:
-            self._cleanup()
+            finished = self._cleanup()
         finally:
-            self._cleanup_done.set()
+            if finished:
+                self._cleanup_done.set()
 
-    def _cleanup(self) -> None:
+    def _cleanup(self) -> bool:
+        """Return False if the cleanup was only scheduled (on the loop thread)."""
         self.closing = True
         if not self.closed_explicitly:
             logger.warning("PlaywrightBrowser was not closed; closing its browser sessions now. Call close() instead.")
         loop = self.loop.loop
         if loop is None:
             self.loop.stop(0)
-            return
+            return True
         if self.loop.in_loop_thread():
             self._cleanup_task = loop.create_task(self._cleanup_on_loop())
-            self._cleanup_task.add_done_callback(lambda _: self.loop.stop(0))
-            return
+            # The loop thread is a daemon: keep the interpreter from exiting before this cleanup ends.
+            atexit.register(self._cleanup_done.wait, CLEANUP_TIMEOUT_SECONDS)
+
+            def done(_: Any) -> None:
+                atexit.unregister(self._cleanup_done.wait)
+                self._cleanup_done.set()
+                self.loop.stop(0)
+
+            self._cleanup_task.add_done_callback(done)
+            return False
         deadline = time.monotonic() + CLEANUP_TIMEOUT_SECONDS
         try:
             future = asyncio.run_coroutine_threadsafe(self._close_all(), loop)
@@ -781,6 +828,7 @@ class _DriverState:
         # On this thread (or threads it starts): at interpreter exit the loop's executor no longer accepts work.
         _stop_all(self.live_clients(), deadline)
         self.loop.stop(max(0.0, deadline - time.monotonic()))
+        return True
 
 
 # ---------------------------------------------------------------------------- driver
@@ -878,7 +926,10 @@ class PlaywrightBrowser:
             raise RuntimeError("The browser tools have been closed")
         session.stopper = _ClientStopper(client, name, state.clients, state.clients_lock)  # tracked before start
 
+        began = threading.Event()
+
         def start() -> None:
+            began.set()
             try:
                 client.start(
                     identifier=self.identifier,
@@ -896,6 +947,8 @@ class PlaywrightBrowser:
             await asyncio.to_thread(start)
             await session.connect(playwright)
         except BaseException:
+            if not began.is_set():  # no executor at interpreter exit; a running start() marks this itself
+                session.stopper.start_finished()
             await session.close()
             await _stop_in_thread(session.stopper)
             raise
@@ -960,10 +1013,7 @@ class PlaywrightBrowser:
             timeout = self.action_timeout_seconds if tool else None
             loop = asyncio.get_running_loop()
             deadline = None if timeout is None else loop.time() + timeout
-            try:
-                await asyncio.wait_for(session.lock.acquire(), timeout)
-            except asyncio.TimeoutError:
-                raise _timeout_error(tool, timeout) from None
+            await _acquire(session.lock, timeout, tool)
             try:
                 return await self._locked(session, action, tool, deadline)
             finally:
@@ -1002,6 +1052,7 @@ class PlaywrightBrowser:
             done, _ = await asyncio.wait({task}, timeout=None if deadline is None else max(0.0, deadline - loop.time()))
         except asyncio.CancelledError:
             task.cancel()
+            await _shielded(asyncio.wait({task}, timeout=_STEP_TIMEOUT_SECONDS))  # its cleanup, before the lock goes
             raise
         if done:
             try:
@@ -1017,17 +1068,28 @@ class PlaywrightBrowser:
         interrupted = await session.interrupt(session.action_page)
         await asyncio.wait({task}, timeout=max(0.0, grace_end - loop.time()))  # cancellation cleanup is limited
         if not session.connected() or (not interrupted and not await session.responsive()):
-            await self._lose(session)
+            await self._lose(session, wait=False)
         assert self.action_timeout_seconds is not None
         message = str(_timeout_error(tool, self.action_timeout_seconds))
         new_page = session.action_page if tool == "new_tab" and session.action_page is not first_page else None
         kept = session.tab_id_of(new_page) if new_page is not None else None
         raise RuntimeError(f"{message} The new tab {kept} was kept." if kept else message)
 
-    async def _lose(self, session: _Session) -> None:
-        """Close a session whose connection dropped or froze, then raise the R13 error."""
-        session.lost = True
-        await _shielded(self._discard(session))
+    async def _lose(self, session: _Session, wait: bool = True) -> None:
+        """Close a session whose connection dropped or froze (R13), then raise the R13 error.
+
+        After a timeout (``wait=False``) the close and stop finish in the background, so the call stays
+        within its R21 bound.
+        """
+        if self._state.closing:
+            raise RuntimeError("The browser tools have been closed")
+        session.lost = session.closed = True
+        if self._state.sessions.get(session.name) is session:
+            del self._state.sessions[session.name]
+            if wait:
+                await _shielded(self._close_and_stop(session))
+            else:
+                _background(self._state, self._close_and_stop(session))
         raise session.lost_connection_error()
 
     async def _act_on_page(
@@ -1101,6 +1163,10 @@ class PlaywrightBrowser:
             if state.sessions.get(session.name) is not session:
                 return
             del state.sessions[session.name]
+        await self._close_and_stop(session)
+
+    @staticmethod
+    async def _close_and_stop(session: _Session) -> None:
         try:
             await session.close()
         finally:

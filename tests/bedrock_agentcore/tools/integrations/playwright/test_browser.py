@@ -1114,9 +1114,12 @@ async def test_drop_during_a_timed_out_action_returns_the_r13_error(fake, timed)
         await asyncio.sleep(3600)
 
     page(timed).text_content.side_effect = drop_and_hang
+    stopped = threading.Event()
+    fake.on_stop = lambda _client: stopped.set()
     with pytest.raises(RuntimeError) as e:
         await timed.get_text()
-    assert str(e.value) == LOST_DEFAULT and fake.clients[0].stopped
+    assert str(e.value) == LOST_DEFAULT and timed._state.sessions == {}
+    assert await asyncio.to_thread(stopped.wait, 5)  # after a timeout, closed in the background
 
 
 async def test_calls_queued_when_a_drop_is_found_all_get_the_r13_error(fake, driver):
@@ -1150,13 +1153,19 @@ async def test_frozen_connection_is_probed_after_the_interrupt_times_out(fake, t
     fake.browsers[0].contexts[0].cdp.send.side_effect = hang  # Runtime.terminateExecution never answers
     if not probe_answers:
         fake.browsers[0].cdp.send.side_effect = hang  # nor does Browser.getVersion
+        fake.browsers[0].close.side_effect = hang  # a frozen connection doesn't close either
+    stopped = threading.Event()
+    fake.on_stop = lambda _client: stopped.set()
+    started = time.monotonic()
     with pytest.raises(RuntimeError) as e:
         await timed.get_text()
+    assert time.monotonic() - started < 0.2 + 0.2 + 0.2 + 0.5  # limit + interrupt + probe, not the close
     fake.browsers[0].cdp.send.assert_awaited_once_with("Browser.getVersion")
     if probe_answers:
         assert str(e.value) == TIMEOUT_MESSAGE and list(timed._state.sessions) == ["default"]
     else:
-        assert str(e.value) == LOST_DEFAULT and fake.clients[0].stopped and timed._state.sessions == {}
+        assert str(e.value) == LOST_DEFAULT and timed._state.sessions == {}
+        assert await asyncio.to_thread(stopped.wait, 10)  # the close (5 s limit) and stop finish later
 
 
 # ---------------------------------------------------------------- spec 1c413ac: T17 additions
@@ -1379,9 +1388,10 @@ def _run_marker_script(tmp_path, body, sigint_after=None):
 
         class MarkerClient(FakeBrowserClient):
             def stop(self):
-                if self.active:
+                was_active = self.active
+                super().stop()  # runs env.on_stop first, so a slow stop writes the marker late
+                if was_active:
                     Path({str(marker)!r}).write_text("stopped")
-                super().stop()
 
         module._playwright_api = lambda: env.api
         module.BrowserClient = lambda region, integration_source=None: MarkerClient(env, region, integration_source)
@@ -1429,6 +1439,203 @@ def test_exit_while_a_daemon_thread_is_in_the_first_call_stops_the_session(tmp_p
         threading.Thread(target=lambda: asyncio.run(driver.navigate("https://example.com")), daemon=True).start()
         while not ready.exists():
             time.sleep(0.01)
+        """
+    )
+    assert _run_marker_script(tmp_path, body).read_text() == "stopped"
+
+
+# ---------------------------------------------------------------- review of 01aea9c
+
+
+async def test_network_error_from_stop_is_logged_not_raised(fake, driver, caplog):
+    import botocore.exceptions
+
+    await driver.get_text()
+    fake.stop_error = botocore.exceptions.ReadTimeoutError(endpoint_url="https://bedrock-agentcore.example")
+    assert await driver.close_browser_session() == {"message": "Closed session default"}
+    assert "Failed to stop AgentCore browser session default: ReadTimeoutError" in caplog.text
+
+
+async def test_start_that_outlives_close_still_stops_its_session(fake, driver, monkeypatch):
+    monkeypatch.setattr(browser_module, "CLEANUP_TIMEOUT_SECONDS", 0.3)
+    monkeypatch.setattr(browser_module, "_STEP_TIMEOUT_SECONDS", 0.1)
+    started, release, stopped = threading.Event(), threading.Event(), threading.Event()
+    fake.on_start = lambda _client: (started.set(), release.wait(5))
+    fake.on_stop = lambda _client: stopped.set()
+    call = asyncio.ensure_future(driver.get_text())
+    assert await asyncio.to_thread(started.wait, 5)
+    stop_all = browser_module._stop_all
+    monkeypatch.setattr(
+        browser_module, "_stop_all", lambda stoppers, _deadline: stop_all(stoppers, time.monotonic() + 5)
+    )
+    await asyncio.to_thread(driver.close)  # its stopper gives up waiting for the start after 0.3 s
+    release.set()  # start() returns only now
+    assert await asyncio.to_thread(stopped.wait, 5)
+    with pytest.raises(RuntimeError, match="closed"):
+        await call
+
+
+async def test_evaluate_returns_repr_for_a_self_referencing_value(fake, driver):
+    await driver.get_text()
+    cyclic = {"name": "x"}
+    cyclic["self"] = cyclic
+    page(driver).evaluate.return_value = cyclic
+    assert await driver.evaluate("() => { const a = {name: 'x'}; a.self = a; return a }") == {
+        "result": "{'name': 'x', 'self': {...}}",
+        "truncated": False,
+    }
+
+
+async def test_stop_unroutes_all_patterns_in_parallel(fake, driver, monkeypatch):
+    monkeypatch.setattr(browser_module, "_STEP_TIMEOUT_SECONDS", 0.2)
+    for pattern in ("**/a/**", "**/b/**", "**/c/**"):
+        await driver.network_intercept("start", pattern)
+    fake.browsers[0].contexts[0].unroute.side_effect = hang
+    started = time.monotonic()
+    await driver.network_intercept("stop")
+    assert time.monotonic() - started < 0.5  # one 0.2 s limit, not three
+    assert await driver.network_intercept("read") == {"captures": {}}
+
+
+async def test_cancelled_caller_releases_the_lock_after_the_action_cleanup(fake, driver):
+    await driver.get_text()
+    context = fake.browsers[0].contexts[0]
+    order, sending = [], threading.Event()
+
+    async def send(method, *_params):
+        sending.set()
+        await asyncio.sleep(3600)
+
+    async def detach():
+        order.append("detach started")
+        await asyncio.sleep(0.2)
+        order.append("detach finished")
+
+    context.cdp.send.side_effect = send
+    context.cdp.detach.side_effect = detach
+    context.cookies.side_effect = lambda *_: order.append("next call") or []
+    call = asyncio.ensure_future(driver.execute_cdp("X.y"))
+    assert await asyncio.to_thread(sending.wait, 5)
+    call.cancel()
+    await driver.get_cookies()
+    assert order == ["detach started", "detach finished", "next call"]
+
+
+async def test_calls_in_flight_during_close_say_closed(fake, driver):
+    await driver.get_text()
+    browser = fake.browsers[0]
+    entered, closed = threading.Event(), asyncio.Event()
+    close = browser.close.side_effect
+
+    async def close_and_signal():
+        await close()
+        closed.set()
+
+    async def until_closed(*_args):
+        entered.set()
+        await closed.wait()
+        raise RuntimeError("Target page, context or browser has been closed")
+
+    browser.close.side_effect = close_and_signal
+    page(driver).text_content.side_effect = until_closed
+    call = asyncio.ensure_future(driver.get_text())
+    assert await asyncio.to_thread(entered.wait, 5)
+    await asyncio.to_thread(driver.close)
+    with pytest.raises(RuntimeError) as e:
+        await call
+    assert "closed" in str(e.value) and "lost its connection" not in str(e.value)
+
+
+async def test_caller_cancelled_as_the_lock_is_handed_over_does_not_run_its_action(fake, driver):
+    await driver.get_text()
+    s = session(driver)
+    entered, release_first = threading.Event(), asyncio.Event()
+    finished = []
+
+    async def first(*_args):
+        entered.set()
+        await release_first.wait()
+        return "text"
+
+    async def content(*_args):
+        finished.append(1)
+        return "<html></html>"
+
+    page(driver).text_content.side_effect = first
+    page(driver).content.side_effect = content
+
+    async def guards():
+        return {t for t in asyncio.all_tasks() if "_guard" in repr(t.get_coro()) and t is not asyncio.current_task()}
+
+    a = asyncio.ensure_future(driver.get_text())
+    assert await asyncio.to_thread(entered.wait, 5)
+    before = await on_loop(driver, guards())
+    b = asyncio.ensure_future(driver.get_html())  # queued on the session lock
+    for _ in range(100):
+        if len(await on_loop(driver, guards())) > len(before):
+            break
+        await asyncio.sleep(0.01)
+
+    async def arrange():
+        queued = [t for t in await guards() if t not in before]
+        original = s.lock.release
+
+        def release():
+            original()  # hands the lock to the queued call, whose caller cancels at that moment
+            s.lock.release = original
+            for t in queued:
+                t.cancel()
+
+        s.lock.release = release
+        release_first.set()
+
+    await on_loop(driver, arrange())
+    assert (await a)["text"] == "text"
+    with pytest.raises((asyncio.CancelledError, RuntimeError)):
+        await b
+    assert (await driver.get_html())["html"]  # the lock is free
+    assert finished == [1]  # only the last call's action ran
+
+
+def test_exit_while_the_first_call_creates_its_client_is_quick(tmp_path):
+    body = textwrap.dedent(
+        """
+        make = module.BrowserClient
+
+        def slow_client(region, integration_source=None):
+            ready.write_text("x")
+            time.sleep(0.5)
+            return make(region, integration_source)
+
+        module.BrowserClient = slow_client
+        import atexit
+        atexit.register(time.sleep, 0.05)  # runs before the driver's finalizer, while the client is still built
+        threading.Thread(target=lambda: asyncio.run(driver.navigate("https://example.com")), daemon=True).start()
+        while not ready.exists():
+            time.sleep(0.01)
+        """
+    )
+    started = time.monotonic()
+    _run_marker_script(tmp_path, body)
+    assert time.monotonic() - started < 8
+
+
+def test_exit_right_after_a_close_on_the_loop_thread_still_stops_the_session(tmp_path):
+    body = textwrap.dedent(
+        """
+        asyncio.run(driver.navigate("https://example.com"))
+        close = env.browsers[0].close.side_effect
+
+        async def slow_close():  # still closing when the main thread exits, so stop() isn't queued yet
+            await asyncio.sleep(0.5)
+            await close()
+
+        env.browsers[0].close.side_effect = slow_close
+
+        async def close_on_loop():
+            driver.close()  # schedules the cleanup on the loop thread
+
+        asyncio.run_coroutine_threadsafe(close_on_loop(), driver._state.loop.loop).result(5)
         """
     )
     assert _run_marker_script(tmp_path, body).read_text() == "stopped"
