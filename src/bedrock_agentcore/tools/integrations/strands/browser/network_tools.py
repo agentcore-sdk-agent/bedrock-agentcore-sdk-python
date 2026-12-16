@@ -31,7 +31,8 @@ def create_network_tools(driver: PlaywrightBrowser) -> list[AgentTool]:
 
         While any pattern is active, the browser's HTTP cache is off and every request in the
         session (not only matching ones) is paused briefly, so pages load slower until "stop".
-        Requests handled by a service worker and WebSocket traffic are not recorded.
+        Not recorded: requests handled by a service worker, WebSocket traffic, and requests that
+        only a redirect brings into a pattern (the chain's first URL has to match).
 
         Args:
             action: "start", "read" or "stop".

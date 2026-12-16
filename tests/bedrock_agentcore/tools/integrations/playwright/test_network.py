@@ -387,6 +387,79 @@ async def test_closing_session_discards_buffers(fake, started):
     await record(driver, FakeRequest())
     context = context_of(driver)
     network = driver._state.sessions["default"].network
-    await driver.close_browser_session()
-    context.unroute.assert_awaited_once()
+    context.unroute.side_effect = lambda *_: asyncio.sleep(3600)  # unroute can hang on a stuck page
+    await asyncio.wait_for(driver.close_browser_session(), 2)
+    context.unroute.assert_not_called()  # closing the browser removes the routes (R12)
     assert (network.captures, network.pending) == ({}, {})
+
+
+# ---------------------------------------------------------------- spec 1c413ac: T11 additions
+
+
+async def hang(*_args, **_kwargs):
+    await asyncio.sleep(3600)
+
+
+async def test_closing_a_tab_returns_its_pending_requests(fake, started):
+    driver = started
+    await driver.new_tab("other")
+    other = driver._state.sessions["default"].tabs["other"]
+    await on_loop(driver, hit(context_of(driver), FakeRequest(page=other)))
+    assert (await read(driver))["captures"][API]["pending"] == 1
+    await driver.close_tab("other")
+    info = (await read(driver))["captures"][API]
+    assert [(e["tab_id"], e["failure"]) for e in info["requests"]] == [("other", "tab closed")]
+    assert info["pending"] == 0
+
+
+async def test_stop_with_a_hanging_unroute_still_stops_the_pattern(fake, started, monkeypatch):
+    from bedrock_agentcore.tools.integrations.playwright import browser as module
+
+    monkeypatch.setattr(module, "_STEP_TIMEOUT_SECONDS", 0.2)
+    driver = started
+    context_of(driver).unroute.side_effect = hang
+    await asyncio.wait_for(driver.network_intercept("stop", API), 2)
+    assert await read(driver) == {"captures": {}}
+
+
+async def test_start_cancelled_by_the_action_limit_removes_its_route(fake, tmp_path):
+    driver = PlaywrightBrowser("us-west-2", screenshot_dir=tmp_path, action_timeout_seconds=0.2)
+    try:
+        await driver.get_text()
+        context = context_of(driver)
+
+        async def route_then_hang(pattern, handler):
+            context.routes.append((pattern, handler))
+            await asyncio.sleep(3600)
+
+        context.route.side_effect = route_then_hang
+        with pytest.raises(RuntimeError, match="network_intercept timed out"):
+            await driver.network_intercept("start", API)
+        assert context.routes == []  # unrouted
+        assert driver._state.sessions["default"].network.captures == {}
+    finally:
+        driver.close()
+
+
+async def test_zero_byte_and_missing_bodies(fake, driver):
+    await driver.network_intercept("start", API, capture_bodies=True)
+    empty = FakeRequest(method="POST", page=main_page(driver), content_type="application/octet-stream", body=b"")
+    await record(driver, empty)
+    get = FakeRequest(page=main_page(driver))  # no body, no Content-Type
+    await record(driver, get, FakeResponse(get, content_type=None, body=b""))
+    first, second = (await read(driver))["captures"][API]["requests"]
+    assert first["request_body"] == "<binary, 0 bytes>"
+    assert (second["request_body"], second["response_body"]) == (None, None)
+
+
+async def test_read_serialises_each_entry_once(fake, started, monkeypatch):
+    from bedrock_agentcore.tools.integrations.playwright import browser as module
+
+    driver = started
+    for i in range(60):
+        await record(driver, FakeRequest(url=f"https://example.com/api/{i}", page=main_page(driver)))
+    calls = []
+    dumps = module.json.dumps
+    monkeypatch.setattr(module.json, "dumps", lambda *a, **k: calls.append(1) or dumps(*a, **k))
+    assert len((await read(driver))["captures"][API]["requests"]) == 60
+    assert len(calls) <= 60 + 2  # linear, not one full re-serialisation per entry

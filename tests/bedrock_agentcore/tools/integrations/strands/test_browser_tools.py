@@ -462,6 +462,17 @@ def test_missing_playwright_gives_install_hint():
     assert "pip install 'bedrock-agentcore[strands-agents-browser]'" in out
 
 
+def test_missing_strands_gives_install_hint():
+    code = (
+        "import sys; sys.modules['strands'] = None\n"
+        "try:\n"
+        "    from bedrock_agentcore.tools.integrations.strands import BrowserTools\n"
+        "except ImportError as e:\n"
+        "    print(e)\n"
+    )
+    assert "pip install 'bedrock-agentcore[strands-agents-browser]'" in _run(code)
+
+
 # ---------------------------------------------------------------- T15: logs
 
 

@@ -25,9 +25,18 @@ def _session_ids(browser):
     return {s.client.session_id for s in browser.get_client()._state.sessions.values()}
 
 
+def _ready_session_ids():
+    client, ids, token = BrowserClient(REGION), set(), None
+    while True:
+        page = client.list_sessions(browser_id="aws.browser.v1", status="READY", max_results=100, next_token=token)
+        ids |= {item["sessionId"] for item in page["items"]}
+        token = page.get("nextToken")
+        if not token:
+            return ids
+
+
 def _assert_stopped(session_ids):
-    items = BrowserClient(REGION).list_sessions(browser_id="aws.browser.v1", status="READY", max_results=100)["items"]
-    assert session_ids.isdisjoint({item["sessionId"] for item in items})
+    assert session_ids.isdisjoint(_ready_session_ids())
 
 
 def _ok(result):
@@ -36,10 +45,11 @@ def _ok(result):
 
 
 def test_usage_snippet():
-    with BrowserTools(region=REGION) as browser:
+    with BrowserTools(region=REGION, session_timeout_seconds=900) as browser:
         agent = Agent(tools=browser.tools, callback_handler=None)
-        result = agent("Open https://example.com and tell me the title")
-        assert "Example Domain" in str(result)
+        agent("Open https://example.com and tell me the title")
+        page = browser.get_client()._state.sessions["default"].tabs["main"]
+        assert "example.com" in page.url  # checks what the tools did, not the model's wording
         agent("Open https://example.org in a new tab, then list the tabs")
         session_ids = _session_ids(browser)
     assert session_ids
@@ -48,7 +58,7 @@ def test_usage_snippet():
 
 async def test_every_tool(tmp_path):
     named = f"integ-{uuid.uuid4().hex[:12]}"
-    async with BrowserTools(region=REGION, screenshot_dir=tmp_path) as b:
+    async with BrowserTools(region=REGION, screenshot_dir=tmp_path, session_timeout_seconds=900) as b:
         _ok(await b.network_intercept(action="start", pattern="https://example.com/**", capture_bodies=True))
         assert _ok(await b.navigate(url="https://example.com"))["title"] == "Example Domain"
         captured = _ok(await b.network_intercept(action="read"))["captures"]["https://example.com/**"]["requests"]

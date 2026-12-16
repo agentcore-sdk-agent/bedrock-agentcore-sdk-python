@@ -1,7 +1,6 @@
 """Playwright driver for AgentCore Browser sessions."""
 
 import asyncio
-import functools
 import inspect
 import json
 import logging
@@ -32,6 +31,8 @@ INSTALL_HINT = "pip install 'bedrock-agentcore[strands-agents-browser]'"
 DEFAULT_SESSION = "default"
 CLEANUP_TIMEOUT_SECONDS = 10.0
 _CDP_TIMEOUT_SECONDS = 5.0
+_TITLE_TIMEOUT_SECONDS = 2.0
+_STEP_TIMEOUT_SECONDS = 5.0  # close steps, close_tab, unroute and cleanup while an action is cancelled
 
 _SESSION_NAME_RE = re.compile(r"^[a-z0-9-]{10,36}$")
 _SCREENSHOT_EXTENSIONS = (".png", ".jpg", ".jpeg")
@@ -76,8 +77,21 @@ def truncate(text: str, limit: Optional[int]) -> tuple[str, bool]:
     return f"{text[:limit]}... [truncated {len(text) - limit} chars]", True
 
 
+def _is_plain_json(value: Any) -> bool:
+    """Only dicts with str keys, lists, str, int, float, bool and None; a tuple (e.g. a JS URL) isn't."""
+    if value is None or type(value) in (str, int, float, bool):
+        return True
+    if type(value) is list:
+        return all(_is_plain_json(v) for v in value)
+    if type(value) is dict:
+        return all(type(k) is str and _is_plain_json(v) for k, v in value.items())
+    return False
+
+
 def _serialised_result(value: Any, limit: Optional[int]) -> dict[str, Any]:
     try:
+        if not _is_plain_json(value):
+            raise TypeError
         serialised = json.dumps(value, ensure_ascii=False, allow_nan=False)
     except (TypeError, ValueError):
         value = repr(value)
@@ -90,6 +104,12 @@ def _check_positive(**values: Optional[int]) -> None:
     for name, value in values.items():
         if value is not None and value <= 0:
             raise ValueError(f"{name} must be a positive number of milliseconds")
+
+
+def _timeout_error(tool: Optional[str], timeout: Optional[float]) -> RuntimeError:
+    return RuntimeError(
+        f"{tool} timed out after {timeout:g} s; the page may be unresponsive. Try close_tab or close_browser_session."
+    )
 
 
 def _navigation_error(url: str, error: Exception) -> Exception:
@@ -174,7 +194,7 @@ async def _read_body(content_type: Optional[str], read: Callable[[], Any], size:
             text = data.decode("utf-8", errors="replace")
             return _Body(text[:_MAX_FIELD_CHARS], len(text))
         n = await size()
-        return f"<binary, {n} bytes>" if n else None
+        return None if n == 0 and not content_type else f"<binary, {n} bytes>"
     except Exception:
         return None
 
@@ -319,18 +339,24 @@ class _NetworkRecorder:
             )
         return {"request_body": request_body, "response_body": response_body}
 
-    def _close_pending(self, patterns: list[str]) -> None:
+    def _close_pending(self, failure: str, patterns: Optional[list[str]] = None, tab_id: Optional[str] = None) -> None:
         for request, record in list(self.pending.items()):
-            for pattern in [p for p in record.patterns if p in patterns]:
+            if tab_id is not None and record.tab_id != tab_id:
+                continue
+            for pattern in [p for p in record.patterns if patterns is None or p in patterns]:
                 capture = self.captures.get(pattern)
                 if capture is not None:
-                    entry = self._entry(record, "in flight at stop", record.response)
+                    entry = self._entry(record, failure, record.response)
                     if capture.capture_bodies:
                         entry.update(request_body=None, response_body=None)
                     capture.add(entry)
                 record.patterns.remove(pattern)
             if not record.patterns:
                 del self.pending[request]
+
+    def tab_closed(self, tab_id: str) -> None:
+        """Playwright sends no completion event for a closed tab's requests."""
+        self._close_pending("tab closed", tab_id=tab_id)
 
     def _pending_count(self, pattern: str) -> int:
         return sum(1 for record in self.pending.values() if pattern in record.patterns)
@@ -357,12 +383,15 @@ class _NetworkRecorder:
                 "active": not stopping,
             }
         taken, full = 0, False
+        size = 0 if budget is None else len(json.dumps(payload))  # kept up to date: each entry is serialised once
         for pattern in patterns:
             capture, info = self.captures[pattern], captures[pattern]
             while capture.entries and not full:
                 entry = _render_entry(capture.entries[0])
+                if budget is not None:
+                    size += len(json.dumps(entry)) + (2 if info["requests"] else 0)  # ", " separator
                 info["requests"].append(entry)
-                if budget is not None and len(json.dumps(payload)) > budget:
+                if budget is not None and size > budget:
                     full = True
                     if taken:
                         info["requests"].pop()
@@ -406,8 +435,9 @@ class _NetworkRecorder:
             try:
                 assert self._context is not None
                 await self._context.route(pattern, capture.handler)
-            except BaseException:
+            except BaseException:  # also on cancellation (R21): leave no route that stop can't reach
                 del self.captures[pattern]
+                await self._unroute(capture)
                 raise
         return {"pattern": pattern, "message": f"Recording requests matching {pattern}"}
 
@@ -418,7 +448,7 @@ class _NetworkRecorder:
         patterns = self._check_patterns(pattern)
         for p in patterns:
             await self._unroute(self.captures[p])
-        self._close_pending(patterns)
+        self._close_pending("in flight at stop", patterns)
         payload = self.take(patterns, budget, stopping=True)
         for p in patterns:
             del self.captures[p]
@@ -427,11 +457,13 @@ class _NetworkRecorder:
     async def _unroute(self, capture: _Capture) -> None:
         context = self._context
         if context is not None:
-            await _best_effort("remove a network route", lambda: context.unroute(capture.pattern, capture.handler))
+            await _best_effort(
+                "remove a network route",
+                lambda: asyncio.wait_for(context.unroute(capture.pattern, capture.handler), _STEP_TIMEOUT_SECONDS),
+            )
 
-    async def discard(self) -> None:
-        for capture in list(self.captures.values()):
-            await self._unroute(capture)
+    def discard(self) -> None:
+        """Drop the buffers; closing the browser removes the routes (``unroute`` can hang on a stuck page)."""
         self.captures.clear()
         self.pending.clear()
 
@@ -454,14 +486,19 @@ class _Session:
         self.closed = False
         self.network = _NetworkRecorder(self)
         self.cdp_sessions: dict["Page", "CDPSession"] = {}
+        self.browser_cdp: Optional["CDPSession"] = None  # probes a frozen connection (R13)
+        self.action_page: Optional["Page"] = None  # the tab the running action works on (R21)
+        self.lost = False
+        self.stopper: _ClientStopper  # set before BrowserClient.start (R16a)
         self._tab_counter = 0
+        self._used_ids: set[str] = set()
 
     def tab_id_of(self, page: "Page") -> Optional[str]:
         return next((tab_id for tab_id, tab in self.tabs.items() if tab is page), None)
 
     def new_tab_id(self) -> str:
         self._tab_counter += 1
-        while f"tab_{self._tab_counter}" in self.tabs:  # skip ids the caller chose
+        while f"tab_{self._tab_counter}" in self._used_ids:  # skip ids the caller chose, even closed ones
             self._tab_counter += 1
         return f"tab_{self._tab_counter}"
 
@@ -478,6 +515,7 @@ class _Session:
                 self.active_tab_id = tab_id
         else:
             tab_id = existing
+        self._used_ids.add(tab_id)
         if activate:
             self.active_tab_id = tab_id
         return tab_id
@@ -488,6 +526,7 @@ class _Session:
             return
         del self.tabs[tab_id]
         self.cdp_sessions.pop(page, None)
+        self.network.tab_closed(tab_id)
         if self.active_tab_id == tab_id:
             self.active_tab_id = next(reversed(self.tabs), None)
 
@@ -502,16 +541,34 @@ class _Session:
         if self.tab_id_of(page) is not None:  # not closed meanwhile
             self.cdp_sessions[page] = cdp
 
-    async def interrupt(self) -> None:
-        """Best-effort ``Runtime.terminateExecution`` on the active tab's kept CDP session, within 5 s (R21)."""
-        page = self.tabs.get(self.active_tab_id or "")
+    async def interrupt(self, page: Optional["Page"]) -> bool:
+        """Best-effort ``Runtime.terminateExecution`` through the tab's kept CDP session (R21).
+
+        Returns False if the send timed out, which suggests a frozen connection.
+        """
         cdp = self.cdp_sessions.get(page) if page is not None else None
         if cdp is None or self.closed:  # a session opened now couldn't reach a stuck page
-            return
-        await _best_effort(
-            "stop the script of the active tab",
-            lambda: asyncio.wait_for(cdp.send("Runtime.terminateExecution"), _CDP_TIMEOUT_SECONDS),
-        )
+            return True
+        try:
+            await asyncio.wait_for(cdp.send("Runtime.terminateExecution"), _CDP_TIMEOUT_SECONDS)
+        except asyncio.TimeoutError:
+            logger.warning("Stopping the script of a tab in session %s timed out", self.name)
+            return False
+        except Exception as e:
+            logger.warning("Failed to stop the script of a tab in session %s: %s", self.name, type(e).__name__)
+        return True
+
+    async def responsive(self) -> bool:
+        """Probe the connection with ``Browser.getVersion`` (R13); without a browser CDP session, assume it's fine."""
+        cdp = self.browser_cdp
+        if cdp is None:
+            return True
+        try:
+            await asyncio.wait_for(cdp.send("Browser.getVersion"), _CDP_TIMEOUT_SECONDS)
+            return True
+        except Exception as e:  # includes the timeout
+            logger.warning("Browser session %s didn't answer a probe: %s", self.name, type(e).__name__)
+            return False
 
     async def connect(self, playwright: "Playwright") -> None:
         url, headers = await asyncio.to_thread(self.client.generate_ws_headers)
@@ -519,9 +576,16 @@ class _Session:
         try:
             await self._attach(browser)
         except BaseException:
-            await _best_effort(f"close the browser of session {self.name}", browser.close)
+            await _best_effort(
+                f"close the browser of session {self.name}",
+                lambda: asyncio.wait_for(browser.close(), _STEP_TIMEOUT_SECONDS),
+            )
             raise
         self.browser = browser
+        try:
+            self.browser_cdp = await asyncio.wait_for(browser.new_browser_cdp_session(), _CDP_TIMEOUT_SECONDS)
+        except Exception as e:
+            logger.warning("Failed to open a browser CDP session for session %s: %s", self.name, type(e).__name__)
 
     async def _attach(self, browser: "Browser") -> None:
         if not browser.contexts:
@@ -566,17 +630,73 @@ class _Session:
     async def close(self) -> None:
         """Close the Playwright browser; the caller stops the AgentCore session afterwards."""
         self.closed = True
-        await self.network.discard()
+        self.network.discard()
         browser = self.browser
-        if browser is not None:
-            await _best_effort(f"close the browser of session {self.name}", browser.close)
+        if browser is not None:  # limited, so a stuck page or a frozen connection can't delay stop() (R12)
+            await _best_effort(
+                f"close the browser of session {self.name}",
+                lambda: asyncio.wait_for(browser.close(), _STEP_TIMEOUT_SECONDS),
+            )
 
 
-def _stop_client(session: _Session) -> None:
+_ALREADY_STOPPED = ("ConflictException", "ResourceNotFoundException")
+
+
+class _ClientStopper:
+    """Stops one started ``BrowserClient`` exactly once, from whichever path gets there first (R16a)."""
+
+    def __init__(self, client: BrowserClient, name: str, live: "set[_ClientStopper]", live_lock: threading.Lock):
+        self.client, self.name = client, name
+        self._live, self._live_lock = live, live_lock
+        self._lock = threading.Lock()
+        self._called = False
+        self._start_done = threading.Event()
+        self._done = threading.Event()
+        with live_lock:
+            live.add(self)
+
+    def start_finished(self) -> None:
+        self._start_done.set()
+
+    def stop(self, timeout: Optional[float] = None) -> None:
+        """Call ``stop()`` once ``start()`` has returned; a second caller waits for the first."""
+        with self._lock:
+            first, self._called = not self._called, True
+        if not first:
+            self._done.wait(timeout)
+            return
+        try:
+            self._start_done.wait(timeout)
+            self.client.stop()
+        except Exception as e:
+            code = getattr(e, "response", {}).get("Error", {}).get("Code")
+            if code not in _ALREADY_STOPPED:
+                logger.warning("Failed to stop AgentCore browser session %s: %s", self.name, type(e).__name__)
+        finally:
+            with self._live_lock:
+                self._live.discard(self)
+            self._done.set()
+
+
+async def _stop_in_thread(stopper: _ClientStopper) -> None:
     try:
-        session.client.stop()
-    except Exception as e:
-        logger.warning("Failed to stop AgentCore browser session %s: %s", session.name, type(e).__name__)
+        await asyncio.to_thread(stopper.stop)
+    except RuntimeError:  # at interpreter exit the default executor no longer accepts work
+        stopper.stop()
+
+
+def _stop_all(stoppers: "list[_ClientStopper]", deadline: float) -> None:
+    """Stop clients in parallel threads, on this thread if no thread can be started (interpreter exit)."""
+    threads = []
+    for stopper in stoppers:
+        thread = threading.Thread(target=stopper.stop, args=(CLEANUP_TIMEOUT_SECONDS,), daemon=True)
+        try:
+            thread.start()
+            threads.append(thread)
+        except RuntimeError:
+            stopper.stop(max(0.0, deadline - time.monotonic()))
+    for thread in threads:
+        thread.join(max(0.0, deadline - time.monotonic()))
 
 
 class _DriverState:
@@ -591,9 +711,16 @@ class _DriverState:
         self.playwright: Optional["Playwright"] = None
         self.closed_explicitly = False
         self.closing = False
+        self.clients: set[_ClientStopper] = set()  # started and not yet stopped (R16a)
+        self.clients_lock = threading.Lock()
         self._cleanup_task: Optional[asyncio.Task[None]] = None
         self._cleanup_lock = threading.Lock()
         self._cleaned = False
+        self._cleanup_done = threading.Event()
+
+    def live_clients(self) -> list[_ClientStopper]:
+        with self.clients_lock:
+            return list(self.clients)
 
     async def get_playwright(self) -> "Playwright":
         async with self.playwright_lock:
@@ -601,29 +728,38 @@ class _DriverState:
                 self.playwright = await _playwright_api().async_playwright().start()
             return self.playwright
 
-    async def _close_all(self) -> list[_Session]:
+    async def _close_all(self) -> None:
         async with self.registry_lock:
             sessions = list(self.sessions.values())
             self.sessions.clear()
             creating = list(self.creating.values())
-        await asyncio.gather(*creating, return_exceptions=True)  # their owners stop them
-        for session in sessions:
-            await _best_effort(f"close session {session.name}", session.close)
+        await asyncio.gather(
+            *creating,  # their owners close and stop them
+            *(_best_effort(f"close session {s.name}", s.close) for s in sessions),  # each limited (R12)
+            return_exceptions=True,
+        )
         playwright, self.playwright = self.playwright, None
         if playwright is not None:
-            await _best_effort("stop Playwright", playwright.stop)
-        return sessions
+            await _best_effort("stop Playwright", lambda: asyncio.wait_for(playwright.stop(), _STEP_TIMEOUT_SECONDS))
 
     async def _cleanup_on_loop(self) -> None:
-        for session in await self._close_all():
-            await _best_effort("stop a browser session", functools.partial(asyncio.to_thread, _stop_client, session))
+        await self._close_all()
+        await asyncio.gather(*(_stop_in_thread(stopper) for stopper in self.live_clients()))
 
     def __call__(self) -> None:
-        """Run cleanup at most once: from ``close()``, garbage collection or interpreter exit."""
+        """Run cleanup once, from ``close()``, garbage collection or interpreter exit; at most 10 s (R15)."""
         with self._cleanup_lock:
-            if self._cleaned:
-                return
-            self._cleaned = True
+            first, self._cleaned = not self._cleaned, True
+        if not first:  # a concurrent close() waits for the first one
+            if not self.loop.in_loop_thread():
+                self._cleanup_done.wait(CLEANUP_TIMEOUT_SECONDS)
+            return
+        try:
+            self._cleanup()
+        finally:
+            self._cleanup_done.set()
+
+    def _cleanup(self) -> None:
         self.closing = True
         if not self.closed_explicitly:
             logger.warning("PlaywrightBrowser was not closed; closing its browser sessions now. Call close() instead.")
@@ -636,15 +772,14 @@ class _DriverState:
             self._cleanup_task.add_done_callback(lambda _: self.loop.stop(0))
             return
         deadline = time.monotonic() + CLEANUP_TIMEOUT_SECONDS
-        sessions = list(self.sessions.values())
         try:
             future = asyncio.run_coroutine_threadsafe(self._close_all(), loop)
-            sessions = future.result(timeout=CLEANUP_TIMEOUT_SECONDS)
+            # Browser closes are limited to 5 s each and run in parallel; leave the rest for stop().
+            future.result(timeout=min(_STEP_TIMEOUT_SECONDS + 1, CLEANUP_TIMEOUT_SECONDS))
         except Exception as e:
             logger.warning("Failed to close browser sessions: %s", type(e).__name__)
-        # Stopped on this thread: at interpreter exit the loop's executor no longer accepts work.
-        for session in sessions:
-            _stop_client(session)
+        # On this thread (or threads it starts): at interpreter exit the loop's executor no longer accepts work.
+        _stop_all(self.live_clients(), deadline)
         self.loop.stop(max(0.0, deadline - time.monotonic()))
 
 
@@ -680,6 +815,10 @@ class PlaywrightBrowser:
             screenshot_dir: Directory screenshots are saved to, relative to the working directory.
             action_timeout_seconds: Time limit for each browser action; ``None`` disables it.
         """
+        if max_content_chars is not None and (type(max_content_chars) is not int or max_content_chars < 1):
+            raise ValueError("max_content_chars must be None or an integer of at least 1")
+        if action_timeout_seconds is not None and not action_timeout_seconds > 0:
+            raise ValueError("action_timeout_seconds must be None or greater than 0")
         self.region = region
         self.identifier = identifier
         self.session_timeout_seconds = session_timeout_seconds
@@ -703,6 +842,7 @@ class PlaywrightBrowser:
                 pass  # no event loop on this thread
         state.closed_explicitly = True
         self._finalizer()
+        state()  # the finalizer runs once; a concurrent second close() waits here for the first
 
     async def aclose(self) -> None:
         """Async version of :meth:`close`."""
@@ -734,16 +874,22 @@ class PlaywrightBrowser:
         playwright = await state.get_playwright()
         client = await asyncio.to_thread(BrowserClient, self.region, integration_source="strands")
         session = _Session(name, description, client)
+        if state.closing:
+            raise RuntimeError("The browser tools have been closed")
+        session.stopper = _ClientStopper(client, name, state.clients, state.clients_lock)  # tracked before start
 
         def start() -> None:
-            client.start(
-                identifier=self.identifier,
-                name=name,
-                session_timeout_seconds=self.session_timeout_seconds,
-                **self.start_options,
-            )
+            try:
+                client.start(
+                    identifier=self.identifier,
+                    name=name,
+                    session_timeout_seconds=self.session_timeout_seconds,
+                    **self.start_options,
+                )
+            finally:
+                session.stopper.start_finished()
             if state.closing:  # close() began during this start; stop it instead of connecting
-                _stop_client(session)
+                session.stopper.stop()
                 raise RuntimeError("The browser tools have been closed")
 
         try:
@@ -751,7 +897,7 @@ class PlaywrightBrowser:
             await session.connect(playwright)
         except BaseException:
             await session.close()
-            await asyncio.to_thread(_stop_client, session)
+            await _stop_in_thread(session.stopper)
             raise
         return session
 
@@ -779,7 +925,7 @@ class PlaywrightBrowser:
                 del state.creating[name]
             if self._state.closing:  # close() began during the creation; it may not wait for this session
                 await session.close()
-                await asyncio.to_thread(_stop_client, session)
+                await _stop_in_thread(session.stopper)
                 raise RuntimeError("The browser tools have been closed")
             state.sessions[name] = session
             return session
@@ -808,38 +954,81 @@ class PlaywrightBrowser:
         tool: Optional[str],
     ) -> dict[str, Any]:
         """Run ``action`` under the session lock; ``tool`` names it for the R21 time limit (``None``: no limit)."""
-        session: Optional[_Session] = None
-        lost = False
 
         async def run() -> dict[str, Any]:
-            nonlocal session, lost
-            session = await self._session(session_name)
-            async with session.lock:
-                if session.closed:
-                    raise RuntimeError(f"Session '{session.name}' was closed")
-                if not session.connected():  # R13: no reconnect; stop the AgentCore session
-                    lost = True
-                    await _shielded(self._discard(session))
-                    raise session.lost_connection_error()
-                if not session.tabs:  # R14: after every tab closed, the next action opens a new main page
-                    await session.active_page()
-                return await action(session)
-
-        async def limited() -> dict[str, Any]:
+            session = await self._session(session_name)  # creating the default session isn't counted (R21)
             timeout = self.action_timeout_seconds if tool else None
+            loop = asyncio.get_running_loop()
+            deadline = None if timeout is None else loop.time() + timeout
             try:
-                return await asyncio.wait_for(run(), timeout)
+                await asyncio.wait_for(session.lock.acquire(), timeout)
             except asyncio.TimeoutError:
-                if lost and session is not None:  # the model must get the R13 error, even if closing was slow
-                    raise session.lost_connection_error() from None
-                if session is not None:
-                    await session.interrupt()
-                raise RuntimeError(
-                    f"{tool} timed out after {timeout:g} s; the page may be unresponsive. "
-                    "Try close_tab or close_browser_session."
-                ) from None
+                raise _timeout_error(tool, timeout) from None
+            try:
+                return await self._locked(session, action, tool, deadline)
+            finally:
+                session.lock.release()
 
-        return await self._state.loop.run(limited())
+        return await self._state.loop.run(run())
+
+    async def _locked(
+        self,
+        session: _Session,
+        action: Callable[[_Session], Awaitable[dict[str, Any]]],
+        tool: Optional[str],
+        deadline: Optional[float],
+    ) -> dict[str, Any]:
+        if session.closed:
+            raise (
+                session.lost_connection_error()
+                if session.lost
+                else RuntimeError(f"Session '{session.name}' was closed")
+            )
+        if not session.connected():  # R13: no reconnect; stop the AgentCore session
+            await self._lose(session)
+
+        first_page: Optional["Page"] = None
+
+        async def body() -> dict[str, Any]:
+            nonlocal first_page
+            if not session.tabs:  # R14: after every tab closed, the next action opens a new main page
+                await session.active_page()
+            session.action_page = first_page = session.tabs.get(session.active_tab_id or "")
+            return await action(session)
+
+        loop = asyncio.get_running_loop()
+        task = asyncio.ensure_future(body())
+        try:
+            done, _ = await asyncio.wait({task}, timeout=None if deadline is None else max(0.0, deadline - loop.time()))
+        except asyncio.CancelledError:
+            task.cancel()
+            raise
+        if done:
+            try:
+                return task.result()
+            except Exception:
+                if not session.connected():  # a drop during the action reports R13 from this call
+                    await self._lose(session)
+                raise
+        # Timed out: cancel, stop the tab's script, and only then release the lock (R21).
+        grace_end = loop.time() + _STEP_TIMEOUT_SECONDS
+        task.cancel()
+        task.add_done_callback(lambda t: t.cancelled() or t.exception())
+        interrupted = await session.interrupt(session.action_page)
+        await asyncio.wait({task}, timeout=max(0.0, grace_end - loop.time()))  # cancellation cleanup is limited
+        if not session.connected() or (not interrupted and not await session.responsive()):
+            await self._lose(session)
+        assert self.action_timeout_seconds is not None
+        message = str(_timeout_error(tool, self.action_timeout_seconds))
+        new_page = session.action_page if tool == "new_tab" and session.action_page is not first_page else None
+        kept = session.tab_id_of(new_page) if new_page is not None else None
+        raise RuntimeError(f"{message} The new tab {kept} was kept." if kept else message)
+
+    async def _lose(self, session: _Session) -> None:
+        """Close a session whose connection dropped or froze, then raise the R13 error."""
+        session.lost = True
+        await _shielded(self._discard(session))
+        raise session.lost_connection_error()
 
     async def _act_on_page(
         self, session_name: Optional[str], action: Callable[["Page"], Awaitable[dict[str, Any]]], *, tool: str
@@ -899,7 +1088,10 @@ class PlaywrightBrowser:
             async with session.lock:  # still registered while waiting, so close() can find it
                 await self._discard(session)
 
-        await self._on_loop(_shielded(run()))
+        async def shielded() -> None:  # creates run() only once it's on the loop, so a closed tool leaks nothing
+            await _shielded(run())
+
+        await self._on_loop(shielded())
         return {"message": f"Closed session {name}"}
 
     async def _discard(self, session: _Session) -> None:
@@ -912,7 +1104,7 @@ class PlaywrightBrowser:
         try:
             await session.close()
         finally:
-            await asyncio.to_thread(_stop_client, session)
+            await _stop_in_thread(session.stopper)
 
     async def stop_session(self, session_name: Optional[str] = None) -> None:
         """Close one session; ``None`` closes the default session."""
@@ -941,11 +1133,12 @@ class PlaywrightBrowser:
         self, session_name: Optional[str], direction: Literal["back", "forward", "refresh"]
     ) -> dict[str, Any]:
         async def run(page: "Page") -> dict[str, Any]:
+            # "commit": a page restored from the back/forward cache never fires "load"
             if direction == "back":
-                await page.go_back()
+                await page.go_back(wait_until="commit")
                 message = "Navigated back"
             elif direction == "forward":
-                await page.go_forward()
+                await page.go_forward(wait_until="commit")
                 message = "Navigated forward"
             else:
                 await page.reload()
@@ -1055,8 +1248,11 @@ class PlaywrightBrowser:
                 raise ValueError("path must be a relative path inside the screenshot directory, without '..'")
             if relative.suffix.lower() not in _SCREENSHOT_EXTENSIONS:
                 raise ValueError("path must end in .png, .jpg or .jpeg")
+        return self._inside_screenshot_dir(self.screenshot_dir.resolve() / relative)
+
+    def _inside_screenshot_dir(self, path: Path) -> Path:
         base = self.screenshot_dir.resolve()
-        target = (base / relative).resolve()
+        target = path.resolve()
         if not target.is_relative_to(base) or target == base:
             raise ValueError("path must resolve inside the screenshot directory")
         return target
@@ -1068,7 +1264,10 @@ class PlaywrightBrowser:
         target = self._screenshot_path(path)
 
         async def run(page: "Page") -> dict[str, Any]:
+            # Checked again: a symlink may have appeared while waiting for the session lock.
+            self._inside_screenshot_dir(target)
             target.parent.mkdir(parents=True, exist_ok=True)
+            self._inside_screenshot_dir(target)
             await page.screenshot(path=str(target), full_page=full_page)
             return {"message": f"Screenshot saved as {target}", "path": str(target)}
 
@@ -1099,6 +1298,14 @@ class PlaywrightBrowser:
         self, tab_id: Optional[str] = None, url: Optional[str] = None, session_name: Optional[str] = None
     ) -> dict[str, Any]:
         """Open a tab, make it active and optionally navigate it."""
+        if tab_id is not None and not tab_id:
+            raise ValueError("tab_id must not be empty")
+        if url is not None and not url:
+            raise ValueError("url must not be empty")
+
+        async def close(session: _Session, page: "Page") -> None:
+            await _best_effort("close a tab", lambda: asyncio.wait_for(page.close(), _STEP_TIMEOUT_SECONDS))
+            session.untrack(page)
 
         async def run(session: _Session) -> dict[str, Any]:
             if tab_id is not None and tab_id in session.tabs:
@@ -1106,13 +1313,16 @@ class PlaywrightBrowser:
             assert session.context is not None
             previous = session.active_tab_id
             page = await session.context.new_page()
+            if tab_id is not None and session.tabs.get(tab_id, page) is not page:  # a pop-up took the id meanwhile
+                await close(session, page)
+                raise ValueError(f"Tab '{tab_id}' already exists")
             new_id = session.track(page, tab_id, activate=True)
+            session.action_page = page
             if url:
                 try:
                     await self._goto(page, url)
-                except BaseException:
-                    await _best_effort("close a tab", page.close)
-                    session.untrack(page)
+                except Exception:  # a timeout (R21) keeps the tab
+                    await close(session, page)
                     if previous in session.tabs:
                         session.active_tab_id = previous
                     raise
@@ -1147,7 +1357,12 @@ class PlaywrightBrowser:
                 raise ValueError(f"Tab '{closing}' not found. Available tabs: {', '.join(session.tabs)}")
             if len(session.tabs) == 1:
                 raise ValueError("Cannot close the last tab; close the session instead")
-            await page.close()
+            try:
+                await asyncio.wait_for(page.close(), _STEP_TIMEOUT_SECONDS)
+            except asyncio.TimeoutError:
+                raise RuntimeError(
+                    "close_tab timed out; the page may be unresponsive. Try close_browser_session."
+                ) from None
             session.untrack(page)
             return {"closed_tab_id": closing, "active_tab_id": session.active_tab_id}
 
@@ -1161,9 +1376,12 @@ class PlaywrightBrowser:
             tabs: dict[str, Any] = {}
             for tid, page in list(session.tabs.items()):
                 try:
-                    tabs[tid] = {"url": page.url, "title": await page.title(), "active": tid == session.active_tab_id}
+                    title = await asyncio.wait_for(page.title(), _TITLE_TIMEOUT_SECONDS)
+                    tabs[tid] = {"url": page.url, "title": title, "active": tid == session.active_tab_id}
+                except asyncio.TimeoutError:
+                    tabs[tid] = {"url": page.url, "error": "tab is unresponsive"}
                 except Exception as e:
-                    tabs[tid] = {"error": str(e)}
+                    tabs[tid] = {"url": page.url, "error": str(e)}
             return {"tabs": tabs}
 
         return await self._act(session_name, run, tool="list_tabs")
@@ -1226,7 +1444,9 @@ class PlaywrightBrowser:
             try:
                 result = await cdp.send(method, params or {})
             finally:
-                await _best_effort("detach a CDP session", lambda: asyncio.wait_for(cdp.detach(), 5))
+                await _best_effort(
+                    "detach a CDP session", lambda: asyncio.wait_for(cdp.detach(), _STEP_TIMEOUT_SECONDS)
+                )
             return _serialised_result(result, self.max_content_chars)
 
         return await self._act(session_name, run, tool="execute_cdp")

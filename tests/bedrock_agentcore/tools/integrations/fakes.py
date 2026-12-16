@@ -118,6 +118,8 @@ class FakeBrowser:
         self.contexts = contexts if contexts is not None else [context or FakeContext()]
         self.connected = True
         self.close = AsyncMock(side_effect=self._close)
+        self.cdp = FakeCDPSession()  # browser-level, for the R13 probe
+        self.new_browser_cdp_session = AsyncMock(return_value=self.cdp)
 
     def is_connected(self):
         return self.connected

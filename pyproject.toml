@@ -94,6 +94,9 @@ testpaths = [
     "tests"
 ]
 asyncio_mode = "auto"
+markers = [
+    "integration: needs AWS credentials and a live AgentCore Browser",
+]
 
 [tool.coverage.run]
 branch = true

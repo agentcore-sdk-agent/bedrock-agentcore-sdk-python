@@ -2,11 +2,13 @@ import asyncio
 import gc
 import logging
 import os
+import signal
 import subprocess
 import sys
 import textwrap
 import threading
 import time
+import warnings
 import weakref
 from datetime import datetime, timezone
 from pathlib import Path
@@ -341,8 +343,17 @@ async def test_list_tabs_per_tab_errors(fake, driver):
     await driver.new_tab("other")
     page(driver, "other").title.side_effect = RuntimeError("target closed")
     tabs = (await driver.list_tabs())["tabs"]
-    assert tabs["other"] == {"error": "target closed"}
+    assert tabs["other"] == {"url": "about:blank", "error": "target closed"}
     assert tabs["main"]["active"] is False
+
+
+async def test_list_tabs_with_an_unresponsive_tab(fake, driver, monkeypatch):
+    monkeypatch.setattr(browser_module, "_TITLE_TIMEOUT_SECONDS", 0.1)
+    await driver.new_tab("stuck")
+    page(driver, "stuck").title.side_effect = hang
+    tabs = (await driver.list_tabs())["tabs"]
+    assert tabs["stuck"] == {"url": "about:blank", "error": "tab is unresponsive"}
+    assert tabs["main"] == {"url": "about:blank", "title": "Title", "active": False}
 
 
 # ---------------------------------------------------------------- T7: dropped connection
@@ -389,11 +400,10 @@ async def test_drop_during_an_action_fails_it_and_the_next_action_reports_it(fak
         raise RuntimeError("Target page, context or browser has been closed")
 
     page(driver).text_content.side_effect = drop
-    with pytest.raises(RuntimeError, match="has been closed"):
-        await driver.get_text()
-    with pytest.raises(RuntimeError) as e:
+    with pytest.raises(RuntimeError) as e:  # reported by the failing call itself
         await driver.get_text()
     assert str(e.value) == LOST_DEFAULT and fake.clients[0].stopped
+    assert driver._state.sessions == {}
 
 
 async def test_slow_close_after_a_drop_still_returns_the_r13_error(fake, timed):
@@ -729,12 +739,14 @@ async def test_back_and_forward_with_no_history(fake, driver):
     await driver.get_text()
     p = page(driver)
 
-    async def same_document_back():
+    async def same_document_back(**_kwargs):
         p.url = "https://example.com/#a"
 
     p.go_back.side_effect = same_document_back
     assert await driver.back() == {"message": "Navigated back", "url": "https://example.com/#a"}
     assert await driver.forward() == {"message": "Navigated forward", "url": "https://example.com/#a"}
+    p.go_back.assert_awaited_once_with(wait_until="commit")  # pages from the back/forward cache never "load"
+    p.go_forward.assert_awaited_once_with(wait_until="commit")
 
 
 async def test_navigate_payload_and_empty_url(fake, driver):
@@ -956,7 +968,8 @@ async def test_failing_cleanup_step_does_not_stop_later_steps(fake):
     fake.browsers[0].close.side_effect = RuntimeError("close failed")
     fake.stop_error = RuntimeError("stop failed")
     driver.close()
-    assert [client for event, client in fake.events if event == "stop"] == fake.clients
+    stopped = [client for event, client in fake.events if event == "stop"]  # in parallel, so in any order
+    assert sorted(stopped, key=id) == sorted(fake.clients, key=id)
     fake.playwright.stop.assert_awaited_once()
     assert _loop_stopped(driver)
 
@@ -985,3 +998,437 @@ def test_interpreter_exit_without_close_stops_the_session(tmp_path):
     env = dict(os.environ, PYTHONPATH=str(REPO_ROOT))
     subprocess.run([sys.executable, "-c", script], cwd=REPO_ROOT, env=env, check=True, timeout=15)
     assert marker.read_text() == "stopped"
+
+
+# ---------------------------------------------------------------- spec 1c413ac: T1 / T5 / T6 additions
+
+
+async def test_new_tab_rejects_empty_arguments(fake, driver):
+    with pytest.raises(ValueError, match="tab_id"):
+        await driver.new_tab("")
+    with pytest.raises(ValueError, match="url"):
+        await driver.new_tab(url="")
+
+
+async def test_popup_that_takes_the_requested_id_during_new_tab_stays_listed(fake, driver):
+    await driver.get_text()
+    context = fake.browsers[0].contexts[0]
+    create = context.new_page.side_effect
+
+    async def popup_first():
+        popup = await context.open_popup("https://popup")  # gets the generated id tab_1
+        created = await create()
+        created.popup = popup
+        return created
+
+    context.new_page.side_effect = popup_first
+    with pytest.raises(ValueError, match="already exists"):
+        await driver.new_tab("tab_1")
+    assert page(driver, "tab_1").url == "https://popup"
+    assert session(driver).active_tab_id == "main"
+
+
+async def test_evaluate_returns_repr_for_values_that_are_not_plain_json(fake, driver):
+    await driver.get_text()
+    page(driver).evaluate.return_value = ("https:", "example.com", "/")  # how a JS URL comes back
+    assert await driver.evaluate("new URL('https://example.com/')") == {
+        "result": "('https:', 'example.com', '/')",
+        "truncated": False,
+    }
+
+
+async def test_get_text_selector_and_screenshot_full_page_are_passed(fake, driver):
+    await driver.get_text("#main")
+    page(driver).text_content.assert_awaited_with("#main")
+    result = await driver.screenshot(full_page=True)
+    page(driver).screenshot.assert_awaited_once_with(path=result["path"], full_page=True)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"max_content_chars": 0},
+        {"max_content_chars": -1},
+        {"action_timeout_seconds": 0},
+        {"action_timeout_seconds": -1},
+    ],
+)
+def test_constructor_rejects_invalid_limits(fake, kwargs):
+    with pytest.raises(ValueError):
+        PlaywrightBrowser("us-west-2", **kwargs)
+
+
+def test_constructor_accepts_none_limits(fake):
+    PlaywrightBrowser("us-west-2", max_content_chars=None, action_timeout_seconds=None).close()
+
+
+async def test_browser_close_that_never_returns_still_stops_the_session(fake, driver, monkeypatch):
+    monkeypatch.setattr(browser_module, "_STEP_TIMEOUT_SECONDS", 0.2)
+    await driver.get_text()
+    fake.browsers[0].close.side_effect = hang
+    await asyncio.wait_for(driver.close_browser_session(), 2)
+    assert fake.clients[0].stopped and driver._state.sessions == {}
+
+
+async def test_generated_ids_never_repeat_a_closed_caller_chosen_id(fake, driver):
+    await driver.new_tab("tab_2")  # ahead of the counter
+    await driver.close_tab("tab_2")
+    assert (await driver.new_tab())["tab_id"] not in ("tab_1", "tab_2")
+
+
+async def test_screenshot_path_is_checked_again_after_the_lock_wait(fake, driver, tmp_path):
+    await driver.get_text()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    release = asyncio.Event()
+
+    async def hold():
+        async with session(driver).lock:
+            await release.wait()
+
+    holder = asyncio.run_coroutine_threadsafe(hold(), driver._state.loop.loop)
+    call = asyncio.ensure_future(driver.screenshot("sub/x.png"))
+    await asyncio.sleep(0)
+    (tmp_path / "shots").mkdir(exist_ok=True)
+    (tmp_path / "shots" / "sub").symlink_to(outside)  # appears while the call waits for the lock
+    await on_loop(driver, _release(release))
+    holder.result(5)
+    with pytest.raises(ValueError, match="inside the screenshot directory"):
+        await call
+    page(driver).screenshot.assert_not_awaited()
+
+
+async def test_screenshot_rejects_dotdot_inside_a_relative_path(fake, driver):
+    with pytest.raises(ValueError, match=r"\.\."):
+        await driver.screenshot("sub/../x.png")
+
+
+# ---------------------------------------------------------------- spec 1c413ac: T7 additions
+
+
+async def test_drop_during_a_timed_out_action_returns_the_r13_error(fake, timed):
+    await timed.get_text()
+
+    async def drop_and_hang(*_args):
+        fake.browsers[0].connected = False
+        await asyncio.sleep(3600)
+
+    page(timed).text_content.side_effect = drop_and_hang
+    with pytest.raises(RuntimeError) as e:
+        await timed.get_text()
+    assert str(e.value) == LOST_DEFAULT and fake.clients[0].stopped
+
+
+async def test_calls_queued_when_a_drop_is_found_all_get_the_r13_error(fake, driver):
+    await driver.get_text()
+    entered, release = threading.Event(), asyncio.Event()
+
+    async def blocked(*_args):
+        entered.set()
+        await release.wait()
+        fake.browsers[0].connected = False
+        raise RuntimeError("Target page, context or browser has been closed")
+
+    page(driver).text_content.side_effect = blocked
+    first = asyncio.ensure_future(driver.get_text())
+    assert await asyncio.to_thread(entered.wait, 5)
+    queued = [asyncio.ensure_future(driver.get_html()) for _ in range(3)]
+    await asyncio.sleep(0.05)
+    await on_loop(driver, _release(release))
+    for call in [first, *queued]:
+        with pytest.raises(RuntimeError) as e:
+            await call
+        assert str(e.value) == LOST_DEFAULT
+    assert [event for event in fake.events if event[0] == "stop"] == [("stop", fake.clients[0])]
+
+
+@pytest.mark.parametrize("probe_answers", [False, True])
+async def test_frozen_connection_is_probed_after_the_interrupt_times_out(fake, timed, monkeypatch, probe_answers):
+    monkeypatch.setattr(browser_module, "_CDP_TIMEOUT_SECONDS", 0.2)
+    await timed.get_text()
+    page(timed).text_content.side_effect = hang
+    fake.browsers[0].contexts[0].cdp.send.side_effect = hang  # Runtime.terminateExecution never answers
+    if not probe_answers:
+        fake.browsers[0].cdp.send.side_effect = hang  # nor does Browser.getVersion
+    with pytest.raises(RuntimeError) as e:
+        await timed.get_text()
+    fake.browsers[0].cdp.send.assert_awaited_once_with("Browser.getVersion")
+    if probe_answers:
+        assert str(e.value) == TIMEOUT_MESSAGE and list(timed._state.sessions) == ["default"]
+    else:
+        assert str(e.value) == LOST_DEFAULT and fake.clients[0].stopped and timed._state.sessions == {}
+
+
+# ---------------------------------------------------------------- spec 1c413ac: T17 additions
+
+LIMITED = {
+    "navigate": (lambda d: d.navigate("https://x"), lambda p, c: setattr(p.goto, "side_effect", hang)),
+    "back": (lambda d: d.back(), lambda p, c: setattr(p.go_back, "side_effect", hang)),
+    "forward": (lambda d: d.forward(), lambda p, c: setattr(p.go_forward, "side_effect", hang)),
+    "refresh": (lambda d: d.refresh(), lambda p, c: setattr(p.reload, "side_effect", hang)),
+    "click": (lambda d: d.click("#b"), lambda p, c: setattr(p.click, "side_effect", hang)),
+    "type": (lambda d: d.type("#i", "t"), lambda p, c: setattr(p.fill, "side_effect", hang)),
+    "press_key": (lambda d: d.press_key("Enter"), lambda p, c: setattr(p.keyboard.press, "side_effect", hang)),
+    "get_text": (lambda d: d.get_text(), lambda p, c: setattr(p.text_content, "side_effect", hang)),
+    "get_html": (lambda d: d.get_html(), lambda p, c: setattr(p.content, "side_effect", hang)),
+    "screenshot": (lambda d: d.screenshot(), lambda p, c: setattr(p.screenshot, "side_effect", hang)),
+    "evaluate": (lambda d: d.evaluate("1"), lambda p, c: setattr(p.evaluate, "side_effect", hang)),
+    "new_tab": (lambda d: d.new_tab(), lambda p, c: setattr(c.new_page, "side_effect", hang)),
+    "switch_tab": (lambda d: d.switch_tab("main"), lambda p, c: setattr(p.bring_to_front, "side_effect", hang)),
+    "list_tabs": (lambda d: d.list_tabs(), lambda p, c: setattr(p.title, "side_effect", hang)),
+    "get_cookies": (lambda d: d.get_cookies(), lambda p, c: setattr(c.cookies, "side_effect", hang)),
+    "set_cookies": (
+        lambda d: d.set_cookies([{"name": "a", "value": "b", "url": "https://e"}]),
+        lambda p, c: setattr(c.add_cookies, "side_effect", hang),
+    ),
+    "network_intercept": (
+        lambda d: d.network_intercept("start", "**"),
+        lambda p, c: setattr(c.route, "side_effect", hang),
+    ),
+    "execute_cdp": (lambda d: d.execute_cdp("X.y"), None),
+}
+
+
+async def _hang_unless_terminate(method, *_params):
+    if method != "Runtime.terminateExecution":
+        await asyncio.sleep(3600)
+    return {}
+
+
+@pytest.mark.parametrize("tool", sorted(LIMITED))
+async def test_every_limited_tool_times_out_and_interrupts_its_tab(fake, timed, tool):
+    await timed.get_text()
+    call, break_it = LIMITED[tool]
+    context = fake.browsers[0].contexts[0]
+    main = page(timed)
+    if break_it is None:
+        context.cdp.send.side_effect = _hang_unless_terminate
+    else:
+        break_it(main, context)
+    with pytest.raises(RuntimeError) as e:
+        await asyncio.wait_for(call(timed), 3)
+    assert str(e.value) == TIMEOUT_MESSAGE.replace("get_text", tool)
+    assert (main, "Runtime.terminateExecution") in context.cdp_calls
+    assert list(timed._state.sessions) == ["default"] and not main.closed
+
+
+async def test_queued_call_starts_only_after_the_interrupt(fake, timed):
+    await timed.get_text()
+    context = fake.browsers[0].contexts[0]
+    order, terminating, gate = [], threading.Event(), asyncio.Event()
+
+    async def send(method, *_params):
+        order.append(method)
+        terminating.set()
+        await gate.wait()
+        return {}
+
+    context.cdp.send.side_effect = send
+    context.cookies.side_effect = lambda *_: order.append("get_cookies") or []
+    page(timed).text_content.side_effect = hang
+    first = asyncio.ensure_future(timed.get_text())
+    await asyncio.sleep(0.05)
+    second = asyncio.ensure_future(timed.get_cookies())  # queued on the session lock
+    assert await asyncio.to_thread(terminating.wait, 5)
+    assert order == ["Runtime.terminateExecution"]  # the queued call hasn't started
+    await on_loop(timed, _release(gate))
+    with pytest.raises(RuntimeError, match="timed out"):
+        await first
+    await second
+    assert order == ["Runtime.terminateExecution", "get_cookies"]
+
+
+async def test_timed_out_new_tab_with_url_keeps_and_interrupts_the_new_tab(fake, timed):
+    await timed.get_text()
+    context = fake.browsers[0].contexts[0]
+    create = context.new_page.side_effect
+
+    async def stuck_page():
+        created = await create()
+        created.goto.side_effect = hang
+        return created
+
+    context.new_page.side_effect = stuck_page
+    with pytest.raises(RuntimeError) as e:
+        await timed.new_tab("slow", url="https://slow")
+    assert str(e.value) == TIMEOUT_MESSAGE.replace("get_text", "new_tab") + " The new tab slow was kept."
+    s = session(timed)
+    assert s.active_tab_id == "slow" and not s.tabs["slow"].closed
+    assert context.cdp_calls == [(s.tabs["slow"], "Runtime.terminateExecution")]
+
+
+async def test_cleanup_that_hangs_during_cancellation_is_limited(fake, timed, monkeypatch):
+    monkeypatch.setattr(browser_module, "_STEP_TIMEOUT_SECONDS", 0.3)
+    await timed.get_text()
+    context = fake.browsers[0].contexts[0]
+    context.cdp.send.side_effect = _hang_unless_terminate
+    context.cdp.detach.side_effect = hang  # execute_cdp detaches in its finally
+    started = time.monotonic()
+    with pytest.raises(RuntimeError, match="execute_cdp timed out"):
+        await timed.execute_cdp("X.y")
+    assert time.monotonic() - started < 0.2 + 0.3 + 0.5
+
+
+async def test_creating_the_default_session_is_not_counted(fake, timed):
+    fake.on_start = lambda _client: time.sleep(0.4)  # longer than the 0.2 s limit
+    assert (await timed.get_text())["text"] == "page text"
+
+
+async def test_close_tab_with_a_hanging_close_returns_its_error(fake, driver, monkeypatch):
+    monkeypatch.setattr(browser_module, "_STEP_TIMEOUT_SECONDS", 0.2)
+    await driver.new_tab("stuck")
+    page(driver, "stuck").close.side_effect = hang
+    with pytest.raises(RuntimeError) as e:
+        await asyncio.wait_for(driver.close_tab("stuck"), 2)
+    assert str(e.value) == "close_tab timed out; the page may be unresponsive. Try close_browser_session."
+
+
+# ---------------------------------------------------------------- spec 1c413ac: T16 additions
+
+
+async def test_close_stops_slow_sessions_in_parallel(fake, driver):
+    for i in range(3):
+        await driver.init_browser_session(f"session-{i:04d}x", "s")
+    fake.on_stop = lambda _client: time.sleep(1)
+    started = time.monotonic()
+    await asyncio.to_thread(driver.close)
+    assert time.monotonic() - started < 2.5
+    assert all(c.stopped for c in fake.clients)
+
+
+async def test_second_close_waits_for_the_first(fake, driver):
+    await driver.get_text()
+    stopping, release = threading.Event(), threading.Event()
+    fake.on_stop = lambda _client: (stopping.set(), release.wait(5))
+    first = asyncio.ensure_future(asyncio.to_thread(driver.close))
+    assert await asyncio.to_thread(stopping.wait, 5)
+    second = asyncio.ensure_future(asyncio.to_thread(driver.close))
+    await asyncio.sleep(0.1)
+    assert not second.done()
+    release.set()
+    await first
+    await second
+    assert fake.clients[0].stopped
+
+
+@pytest.mark.parametrize("how", ["close_browser_session", "r13"])
+async def test_close_stops_a_session_whose_stop_is_still_queued(fake, driver, how):
+    await driver.get_text()
+    closing_browser, release = threading.Event(), threading.Event()
+    stops = []
+    fake.on_stop = lambda client: stops.append(client)
+
+    async def slow_browser_close():  # the session is out of the registry; its stop() waits behind this
+        closing_browser.set()
+        await asyncio.to_thread(release.wait, 5)
+
+    fake.browsers[0].close.side_effect = slow_browser_close
+    if how == "r13":
+        fake.browsers[0].connected = False
+        call = asyncio.ensure_future(driver.get_text())
+    else:
+        call = asyncio.ensure_future(driver.close_browser_session())
+    assert await asyncio.to_thread(closing_browser.wait, 5)
+    assert driver._state.sessions == {} and not stops
+    await asyncio.to_thread(driver.close)
+    assert stops == [fake.clients[0]]  # close() stopped it
+    release.set()
+    await asyncio.gather(call, return_exceptions=True)
+    assert stops == [fake.clients[0]]  # exactly once
+
+
+def test_stop_reporting_an_already_stopped_session_is_not_a_warning(fake, caplog):
+    class AlreadyStopped(Exception):
+        response = {"Error": {"Code": "ResourceNotFoundException"}}
+
+    fake.stop_error = AlreadyStopped()
+    driver = PlaywrightBrowser("us-west-2")
+    asyncio.run(driver.get_text())
+    driver.close()
+    assert "Failed to stop" not in caplog.text
+
+
+async def test_calls_after_close_leave_no_unawaited_coroutines(fake, driver):
+    await driver.get_text()
+    await driver.aclose()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        for call in (
+            driver.close_browser_session(),
+            driver.init_browser_session("named-session", "n"),
+            driver.get_text(),
+        ):
+            with pytest.raises(RuntimeError, match="closed"):
+                await call
+        gc.collect()
+    assert not [w for w in caught if "never awaited" in str(w.message)]
+
+
+def _run_marker_script(tmp_path, body, sigint_after=None):
+    """Run ``body`` in a subprocess whose fake ``BrowserClient.stop()`` writes a marker file."""
+    marker, ready = tmp_path / "stopped", tmp_path / "ready"
+    script = textwrap.dedent(
+        f"""
+        import asyncio, threading, time
+        from pathlib import Path
+        from bedrock_agentcore.tools.integrations.playwright import browser as module
+        from tests.bedrock_agentcore.tools.integrations.fakes import FakeEnv, FakeBrowserClient
+
+        env = FakeEnv()
+        ready = Path({str(ready)!r})
+
+        class MarkerClient(FakeBrowserClient):
+            def stop(self):
+                if self.active:
+                    Path({str(marker)!r}).write_text("stopped")
+                super().stop()
+
+        module._playwright_api = lambda: env.api
+        module.BrowserClient = lambda region, integration_source=None: MarkerClient(env, region, integration_source)
+        driver = module.PlaywrightBrowser("us-west-2")
+        """
+    ) + textwrap.dedent(body)
+    env = dict(os.environ, PYTHONPATH=str(REPO_ROOT))
+    process = subprocess.Popen([sys.executable, "-c", script], cwd=REPO_ROOT, env=env)
+    if sigint_after is not None:
+        deadline = time.monotonic() + 10
+        while not ready.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        process.send_signal(signal.SIGINT)
+    process.wait(timeout=20)
+    return marker
+
+
+@pytest.mark.parametrize("phase", ["start", "connect"])
+def test_ctrl_c_during_session_creation_stops_the_session(tmp_path, phase):
+    if phase == "start":
+        setup = "env.on_start = lambda client: (ready.write_text('x'), time.sleep(1))\n"
+    else:
+        setup = textwrap.dedent(
+            """
+            connect = env.playwright.chromium.connect_over_cdp.side_effect
+
+            async def slow_connect(url, headers=None):
+                ready.write_text("x")
+                await asyncio.sleep(1)
+                return await connect(url, headers)
+
+            env.playwright.chromium.connect_over_cdp.side_effect = slow_connect
+            """
+        )
+    marker = _run_marker_script(
+        tmp_path, setup + "asyncio.run(driver.navigate('https://example.com'))\n", sigint_after=True
+    )
+    assert marker.read_text() == "stopped"
+
+
+def test_exit_while_a_daemon_thread_is_in_the_first_call_stops_the_session(tmp_path):
+    body = textwrap.dedent(
+        """
+        env.on_start = lambda client: (ready.write_text("x"), time.sleep(0.5))
+        threading.Thread(target=lambda: asyncio.run(driver.navigate("https://example.com")), daemon=True).start()
+        while not ready.exists():
+            time.sleep(0.01)
+        """
+    )
+    assert _run_marker_script(tmp_path, body).read_text() == "stopped"
