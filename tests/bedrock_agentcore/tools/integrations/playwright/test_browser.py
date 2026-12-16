@@ -382,6 +382,21 @@ async def test_cancelled_call_during_start_does_not_leak_the_session(fake, drive
     assert fake.clients[0].stopped
 
 
+async def test_close_during_slow_start_still_stops_the_session(fake, driver, monkeypatch):
+    monkeypatch.setattr(browser_module, "CLEANUP_TIMEOUT_SECONDS", 0.2)
+    started, release, stopped = threading.Event(), threading.Event(), threading.Event()
+    fake.on_start = lambda client: (started.set(), release.wait(5))
+    fake.on_stop = lambda client: stopped.set()
+    call = asyncio.ensure_future(driver.navigate("https://example.com"))
+    assert await asyncio.to_thread(started.wait, 5)
+    await asyncio.to_thread(driver.close)  # gives up waiting for the start
+    release.set()
+    assert await asyncio.to_thread(stopped.wait, 5)
+    assert fake.clients[0].stopped
+    with pytest.raises(RuntimeError, match="closed"):
+        await call
+
+
 async def test_cancelled_close_still_stops_the_session(fake, driver):
     await driver.get_text()
     entered, release = asyncio.Event(), asyncio.Event()

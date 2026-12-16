@@ -702,14 +702,19 @@ class PlaywrightBrowser:
         playwright = await state.get_playwright()
         client = await asyncio.to_thread(BrowserClient, self.region, integration_source="strands")
         session = _Session(name, description, client)
-        try:
-            await asyncio.to_thread(
-                client.start,
+
+        def start() -> None:
+            client.start(
                 identifier=self.identifier,
                 name=name,
                 session_timeout_seconds=self.session_timeout_seconds,
                 **self.start_options,
             )
+            if state.closing:  # close() gave up waiting for this start; don't leave the session running
+                _stop_client(session)
+
+        try:
+            await asyncio.to_thread(start)
             await session.connect(playwright)
         except BaseException:
             await session.close()
@@ -738,6 +743,8 @@ class PlaywrightBrowser:
 
     async def _session(self, session_name: Optional[str]) -> _Session:
         name = session_name or DEFAULT_SESSION
+        if self._state.closing:
+            raise RuntimeError("The browser tools have been closed")
         session = self._state.sessions.get(name)
         if session is not None:
             return session

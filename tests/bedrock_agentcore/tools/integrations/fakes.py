@@ -136,12 +136,12 @@ class FakeBrowserClient:
     def stop(self):
         self.threads.append(threading.current_thread())
         self.env.events.append(("stop", self))
-        if self.env.on_stop:
-            self.env.on_stop(self)
         if self.env.stop_error:
             raise self.env.stop_error
         if self.active:  # like BrowserClient.stop: a no-op without a started session
             self.active, self.stopped = False, True
+            if self.env.on_stop:
+                self.env.on_stop(self)
         return True
 
 
