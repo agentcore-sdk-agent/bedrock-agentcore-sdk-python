@@ -1,5 +1,6 @@
 """Fake Playwright and BrowserClient objects for the browser tools tests."""
 
+import asyncio
 import inspect
 import itertools
 import threading
@@ -22,8 +23,8 @@ class Emitter:
     async def emit(self, event, *args):
         for handler in list(self.handlers[event]):
             result = handler(*args)
-            if inspect.isawaitable(result):
-                await result
+            if inspect.isawaitable(result):  # like pyee: async handlers run as separate tasks
+                asyncio.ensure_future(result)
 
 
 _page_ids = itertools.count(1)

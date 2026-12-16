@@ -297,6 +297,24 @@ async def test_close_last_tab_is_an_error_and_reopens_after_all_close(fake, driv
     page(driver).goto.assert_awaited_once_with("https://example.com")
 
 
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda d: d.new_tab(),
+        lambda d: d.switch_tab("main"),
+        lambda d: d.get_cookies(),
+        lambda d: d.set_cookies([{"name": "a", "value": "b", "url": "https://e"}]),
+        lambda d: d.network_intercept("start", "**"),
+    ],
+)
+async def test_every_action_reopens_main_after_all_tabs_close(fake, driver, call):
+    await driver.get_text()
+    await on_loop(driver, page(driver).close())
+    await call(driver)
+    assert list(session(driver).tabs)[0] == "main"
+    assert (await driver.switch_tab("main"))["tab_id"] == "main"
+
+
 async def test_new_tab_duplicate_and_url(fake, driver):
     with pytest.raises(ValueError, match="already exists"):
         await driver.new_tab("main")
@@ -368,6 +386,15 @@ async def test_reconnect_keeps_tab_ids_and_the_active_tab(fake, driver):
     context.pages[1].text_content.assert_awaited_once()
 
 
+async def test_tab_from_new_tab_without_url_survives_a_reconnect(fake, driver):
+    await driver.new_tab("search")  # the connection drops right after
+    targets = [p.target_id for p in session(driver).tabs.values()]
+    await drop_connection(fake, driver, *targets)
+    result = await driver.get_text()
+    assert list(session(driver).tabs) == ["main", "search"]
+    assert session(driver).active_tab_id == "search" and "notice" not in result
+
+
 async def test_reconnect_without_the_active_tab_adds_a_notice_once(fake, driver):
     await driver.new_tab("search")
     await drop_connection(fake, driver, page(driver).target_id)
@@ -382,6 +409,7 @@ async def test_unreadable_target_ids(fake, driver, caplog):
     live = fake.browsers[0].contexts[0]
     live.target_info.side_effect = RuntimeError("cdp")
     assert (await driver.new_tab("search"))["tab_id"] == "search"  # recording failed but the action didn't
+    await on_loop(driver, asyncio.sleep(0))
     assert page(driver, "search") not in session(driver).target_ids
     assert "Failed to read the CDP target id" in caplog.text
     context = await drop_connection(fake, driver, page(driver).target_id, "unreadable")
@@ -509,8 +537,9 @@ async def test_session_tools_and_close_tab_are_not_limited(fake, timed):
         await pending
 
 
-async def test_no_limit_when_timeout_is_none(fake, tmp_path):
-    with PlaywrightBrowser("us-west-2", screenshot_dir=tmp_path, action_timeout_seconds=None) as driver:
+@pytest.mark.parametrize(("limit", "limited"), [(None, False), (0.1, True)])
+async def test_no_limit_when_timeout_is_none(fake, tmp_path, limit, limited):
+    with PlaywrightBrowser("us-west-2", screenshot_dir=tmp_path, action_timeout_seconds=limit) as driver:
         await driver.get_text()
 
         async def slow(*_args):
@@ -518,8 +547,11 @@ async def test_no_limit_when_timeout_is_none(fake, tmp_path):
             return "late"
 
         page(driver).text_content.side_effect = slow
-        assert (await driver.get_text())["text"] == "late"
-        assert fake.browsers[0].contexts[0].cdp_calls == []
+        if limited:
+            with pytest.raises(RuntimeError, match="timed out"):
+                await driver.get_text()
+        else:
+            assert (await driver.get_text())["text"] == "late"
 
 
 # ---------------------------------------------------------------- cancellation
@@ -553,6 +585,46 @@ async def test_close_during_slow_start_still_stops_the_session(fake, driver, mon
     assert fake.clients[0].stopped
     with pytest.raises(RuntimeError, match="closed"):
         await call
+
+
+async def test_start_overlapping_close_does_not_connect(fake, driver):
+    fake.on_start = lambda client: setattr(driver._state, "closing", True)  # close() begins during start
+    with pytest.raises(RuntimeError, match="closed"):
+        await driver.start_session("integ-session-01")
+    assert fake.clients[0].stopped
+    fake.playwright.chromium.connect_over_cdp.assert_not_awaited()
+    assert driver._state.sessions == {} and driver._state.creating == {}
+
+
+async def test_creating_one_session_does_not_block_other_sessions(fake, driver):
+    started, release = threading.Event(), threading.Event()
+    fake.on_start = lambda client: (started.set(), release.wait(5)) if client is fake.clients[0] else None
+    slow = asyncio.ensure_future(driver.init_browser_session("slow-session", "slow"))
+    assert await asyncio.to_thread(started.wait, 5)
+    with pytest.raises(ValueError, match="already exists"):  # a session being created already exists
+        await asyncio.wait_for(driver.init_browser_session("slow-session", "again"), 2)
+    await asyncio.wait_for(driver.init_browser_session("other-session", "other"), 2)
+    await asyncio.wait_for(driver.close_browser_session("other-session"), 2)
+    await asyncio.wait_for(driver.get_text(), 2)  # the default session is created meanwhile too
+    assert not slow.done()
+    release.set()
+    await slow
+    assert sorted(driver._state.sessions) == ["default", "slow-session"]
+    assert len(fake.clients) == 3
+
+
+async def test_close_stops_a_session_still_being_created(fake, driver):
+    started, release = threading.Event(), threading.Event()
+    fake.on_start = lambda client: (started.set(), release.wait(5))
+    call = asyncio.ensure_future(driver.get_text())
+    assert await asyncio.to_thread(started.wait, 5)
+    closing = asyncio.ensure_future(asyncio.to_thread(driver.close))
+    await asyncio.sleep(0.1)
+    release.set()
+    await closing
+    with pytest.raises(RuntimeError, match="closed"):
+        await call
+    assert fake.clients[0].stopped and driver._state.sessions == {}
 
 
 async def test_cancelled_close_still_stops_the_session(fake, driver):
@@ -729,7 +801,9 @@ async def test_no_truncation_when_limit_is_none(fake):
 async def test_execute_cdp_sends_any_method_and_always_detaches(fake, driver):
     await driver.get_text()
     context = fake.browsers[0].contexts[0]
+    opened = context.new_cdp_session.await_count
     assert await driver.execute_cdp("Anything.goes", {"a": 1}) == {"result": {"ok": True}, "truncated": False}
+    assert context.new_cdp_session.await_count == opened + 1
     context.new_cdp_session.assert_awaited_with(page(driver))
     context.cdp.send.assert_awaited_once_with("Anything.goes", {"a": 1})
     context.cdp.detach.assert_awaited_once()

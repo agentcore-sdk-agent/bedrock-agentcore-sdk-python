@@ -460,6 +460,7 @@ class _Session:
         self.network = _NetworkRecorder(self)
         self.target_ids: dict["Page", str] = {}
         self.cdp_sessions: dict["Page", "CDPSession"] = {}
+        self.recording: dict["Page", asyncio.Future[Optional[str]]] = {}
         self.saved_tabs: list[tuple[str, str]] = []  # (tab id, target id) after the last action
         self.saved_active: Optional[str] = None
         self.notice: Optional[str] = None
@@ -498,10 +499,18 @@ class _Session:
         del self.tabs[tab_id]
         self.target_ids.pop(page, None)
         self.cdp_sessions.pop(page, None)
+        self.recording.pop(page, None)
         if self.active_tab_id == tab_id:
             self.active_tab_id = next(reversed(self.tabs), None)
 
     async def record_target(self, page: "Page") -> Optional[str]:
+        """Read the tab's CDP target id once, however many callers wait for it."""
+        task = self.recording.get(page)
+        if task is None:
+            task = self.recording[page] = asyncio.ensure_future(self._read_target(page))
+        return await asyncio.shield(task)
+
+    async def _read_target(self, page: "Page") -> Optional[str]:
         """Read the tab's CDP target id (R14), keeping the CDP session to interrupt the tab later (R21)."""
         assert self.context is not None
         try:
@@ -513,6 +522,10 @@ class _Session:
             return None
         self.target_ids[page] = target_id
         self.cdp_sessions[page] = cdp
+        tab_id = self.tab_id_of(page)
+        if tab_id is not None and all(tid != tab_id for tid, _ in self.saved_tabs):
+            # Recorded after its action saved the tabs; only add it, as other pages may be closing in a drop.
+            self.saved_tabs.append((tab_id, target_id))
         return target_id
 
     def save_tabs(self) -> None:
@@ -556,7 +569,8 @@ class _Session:
             raise RuntimeError("The AgentCore browser session has no browser context")
         context = browser.contexts[0]
         self.context = context
-        self.tabs, self.active_tab_id, self.target_ids, self.cdp_sessions = {}, None, {}, {}
+        self.tabs, self.active_tab_id = {}, None
+        self.target_ids, self.cdp_sessions, self.recording = {}, {}, {}
         pages = list(context.pages) or [await context.new_page()]
         saved = {target_id: tab_id for tab_id, target_id in self.saved_tabs}
         matched: dict[str, "Page"] = {}
@@ -570,18 +584,22 @@ class _Session:
         for page in pages:
             self.track(page, "main" if not self.saved_tabs and not self.tabs else None)
         previous = self.saved_active
-        if previous in self.tabs:
+        if previous is None:
+            self.active_tab_id = "main" if "main" in self.tabs else next(reversed(self.tabs))
+        elif previous in self.tabs:
             self.active_tab_id = previous
         else:
-            self.active_tab_id = "main" if previous is None and "main" in self.tabs else next(reversed(self.tabs))
-            if previous is not None:
-                self.notice = f"Active tab {previous} closed during reconnect; now {self.active_tab_id}"
+            self.active_tab_id = next(reversed(self.tabs))
+            self.notice = f"Active tab {previous} closed during reconnect; now {self.active_tab_id}"
 
-        async def on_page(page: "Page") -> None:
+        def on_page(page: "Page") -> None:
             self.track(page)
+
+        async def record(page: "Page") -> None:
             await self.record_target(page)
 
-        context.on("page", on_page)
+        context.on("page", on_page)  # synchronous, so the tab exists before new_page() returns
+        context.on("page", record)
         await self.network.attach(context)
 
     async def ensure_connected(self, playwright: "Playwright") -> None:
@@ -600,7 +618,9 @@ class _Session:
     async def active_page(self) -> "Page":
         if not self.tabs:
             assert self.context is not None
-            self.track(await self.context.new_page(), "main", activate=True)
+            page = await self.context.new_page()
+            self.track(page, "main", activate=True)
+            await self.record_target(page)
         if self.active_tab_id not in self.tabs:
             self.active_tab_id = next(reversed(self.tabs))
         return self.tabs[self.active_tab_id]
@@ -628,6 +648,7 @@ class _DriverState:
         self.loop = LoopThread()
         self.sessions: dict[str, _Session] = {}
         self.registry_lock = asyncio.Lock()
+        self.creating: dict[str, asyncio.Future[_Session]] = {}
         self.playwright_lock = asyncio.Lock()
         self.playwright: Optional["Playwright"] = None
         self.closed_explicitly = False
@@ -646,6 +667,10 @@ class _DriverState:
         async with self.registry_lock:
             sessions = list(self.sessions.values())
             self.sessions.clear()
+            creating = list(self.creating.values())
+        for result in await asyncio.gather(*creating, return_exceptions=True):
+            if isinstance(result, _Session):
+                sessions.append(result)
         for session in sessions:
             await _best_effort(f"close session {session.name}", session.close)
         playwright, self.playwright = self.playwright, None
@@ -717,7 +742,7 @@ class PlaywrightBrowser:
             start_options: Extra keyword arguments for ``BrowserClient.start`` (viewport, proxy, ...).
             max_content_chars: Limit for text returned by content tools; ``None`` disables it.
             screenshot_dir: Directory screenshots are saved to, relative to the working directory.
-            action_timeout_seconds: Time limit for each page action; ``None`` disables it.
+            action_timeout_seconds: Time limit for each browser action; ``None`` disables it.
         """
         self.region = region
         self.identifier = identifier
@@ -774,8 +799,9 @@ class PlaywrightBrowser:
                 session_timeout_seconds=self.session_timeout_seconds,
                 **self.start_options,
             )
-            if state.closing:  # close() gave up waiting for this start; don't leave the session running
+            if state.closing:  # close() began during this start; stop it instead of connecting
                 _stop_client(session)
+                raise RuntimeError("The browser tools have been closed")
 
         try:
             await asyncio.to_thread(start)
@@ -795,13 +821,23 @@ class PlaywrightBrowser:
                 if state.closing:
                     raise RuntimeError("The browser tools have been closed")
                 session = state.sessions.get(name)
+                pending = state.creating.get(name)
+                if must_be_new and (session is not None or pending is not None):
+                    raise ValueError(f"Session '{name}' already exists")
                 if session is not None:
-                    if must_be_new:
-                        raise ValueError(f"Session '{name}' already exists")
                     return session
-                session = await self._create_session(name, description)
-                state.sessions[name] = session
-                return session
+                if pending is None:
+                    task = state.creating[name] = asyncio.ensure_future(self._create_session(name, description))
+            if pending is not None:  # another call is creating it; don't hold the lock meanwhile
+                return await pending
+            try:
+                session = await task
+            finally:
+                del state.creating[name]
+            if state.closing:  # close() took this session from `creating` and closes it
+                raise RuntimeError("The browser tools have been closed")
+            state.sessions[name] = session
+            return session
 
         return await _shielded(create())
 
@@ -837,6 +873,8 @@ class PlaywrightBrowser:
                     raise RuntimeError(f"Session '{session.name}' was closed")
                 try:
                     await session.ensure_connected(await self._state.get_playwright())
+                    if not session.tabs:  # R14: after every tab closed, the next action opens a new main page
+                        await session.active_page()
                     payload = await action(session)
                 finally:
                     session.save_tabs()
@@ -1116,6 +1154,7 @@ class PlaywrightBrowser:
             previous = session.active_tab_id
             page = await session.context.new_page()
             new_id = session.track(page, tab_id, activate=True)
+            await session.record_target(page)  # so a drop right after this call keeps the id
             if url:
                 try:
                     await self._goto(page, url)
