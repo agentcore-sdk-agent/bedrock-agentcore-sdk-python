@@ -35,6 +35,7 @@ class BrowserTools:
         start_options: dict[str, Any] | None = None,   # forwarded to BrowserClient.start (viewport, proxy, profile, ...)
         max_content_chars: int | None = 20_000,        # None = no truncation
         screenshot_dir: str | os.PathLike = "screenshots",  # where screenshots are saved; relative to the working directory
+        action_timeout_seconds: float | None = 120,    # per-action limit (R21); None = no limit
         include: Iterable[str] | None = None,          # tool names
         exclude: Iterable[str] | None = None,
     ) -> None: ...
@@ -126,13 +127,21 @@ replace them.
   step is best-effort; the session is always removed from the registry (R8), even if a step failed.
 - R13. Before each action, if the CDP connection has dropped, reconnect once to the same AgentCore
   session and rebuild the tab list from `context.pages`. If that fails, return an error telling the
-  model to create a new session. A session MUST NOT be replaced silently.
+  model to create a new session. A session MUST NOT be replaced silently. After reconnecting:
+  - Tabs MUST keep their ids, matched by CDP target id (R14). A page with an unknown or unreadable
+    target id gets the next `tab_<n>`. A tab whose target is gone is removed.
+  - The active tab MUST stay active if its target still exists. Otherwise R14 picks the new active
+    tab, and that action's success payload gets
+    `notice: "Active tab <old> closed during reconnect; now <new>"`.
 - R14. Tab tracking:
   - Pages opened by the site or by CDP (`context.on("page")`) are added as tabs and don't become
     active.
   - Pages that close for any reason (`page.on("close")`) are removed. If the active tab closed, the
     newest remaining tab becomes active. If none remain, the next action opens a new `"main"` page.
   - Generated tab ids are `tab_<n>`, with `n` strictly increasing per session.
+  - When a tab is added (`main`, `new_tab`, pop-ups), record its CDP target id: open
+    `context.new_cdp_session(page)`, read `targetInfo.targetId` from `Target.getTargetInfo`, then
+    detach. If that fails, log it and keep the tab without a target id.
 
 **Lifecycle**
 
@@ -158,6 +167,18 @@ replace them.
   type.
 - R20. Truncation: text over `max_content_chars` is cut and gets the suffix
   `... [truncated <n> chars]`, and the payload gets `"truncated": true`.
+
+**Timeouts**
+
+- R21. Every action except `init_browser_session`, `list_browser_sessions`, `close_browser_session`
+  and `close_tab` MUST run under `asyncio.wait_for(..., action_timeout_seconds)`; `None` means no
+  limit. The limit covers the whole action, including waiting for the session lock. On timeout:
+  - the session lock is released (the cancelled action leaves its `async with`)
+  - send `Runtime.terminateExecution` to the active tab through a new CDP session, best-effort and
+    limited to 5 s, then detach; this stops a script that keeps the page's main thread busy
+  - return `Error: <tool> timed out after <n> s; the page may be unresponsive. Try close_tab or
+    close_browser_session.`
+  - the timeout MUST NOT close the tab or the session
 
 ## 5. Tools
 
@@ -361,7 +382,12 @@ timing.
   - after all pages close, the next action opens a new `main` page
 - T7. Reconnect (R13): succeeds without a new session and rebuilds the tabs from `context.pages`;
   is tried once; a failed reconnect → an error telling the model to create a new session, with no
-  replacement session.
+  replacement session. Tab ids survive:
+  - a custom tab `search` that was active keeps its id and stays active
+  - a page that disappeared during the reconnect is removed; if it was active, the newest tab becomes
+    active and the payload has the `notice`
+  - a new page gets the next `tab_<n>`; a page whose target id can't be read gets one too
+  - a failing `Target.getTargetInfo` when a tab is added doesn't fail the action
 - T8. Navigation:
   - all four tools wait for `networkidle`; a timeout → error
   - `back`/`forward` succeed when `go_back`/`go_forward` return `None` (no history, and
@@ -424,6 +450,15 @@ timing.
   - a failing step doesn't stop later steps
   - a subprocess exiting without `close()` stops its session within 15 s, observed through a fake
     `BrowserClient` whose `stop()` writes a marker file
+- T17. Timeouts (R21):
+  - an action whose mocked Playwright call never returns fails after `action_timeout_seconds` with
+    the R21 message
+  - the session lock is released: the next call on that session runs
+  - `Runtime.terminateExecution` is sent to the active tab; a failing or hanging send doesn't change
+    the result or exceed its 5 s limit
+  - the tab and the session stay open
+  - `init_browser_session`, `list_browser_sessions`, `close_browser_session` and `close_tab` aren't
+    limited; `action_timeout_seconds=None` disables the limit
 
 Integration tests in `tests_integ/tools/integrations/strands/`, following
 `tests_integ/payments/integrations/strands/test_payment_tools_integration.py`:
@@ -440,6 +475,6 @@ you couldn't.
 ## 9. Definition of done
 
 - `uv run ruff check .`, `uv run ruff format --check .` and `uv run pytest tests/` pass.
-- T1–T16 exist and pass; the integration tests ran, or the PR says why not.
+- T1–T17 exist and pass; the integration tests ran, or the PR says why not.
 - PR: conventional commit `feat(tools): ...`; the description lists behaviour differences from the reference; link a
   GitHub issue for this work and open one for TypeScript parity. Don't merge.
