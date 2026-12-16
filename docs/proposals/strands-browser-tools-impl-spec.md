@@ -52,6 +52,8 @@ class BrowserTools:
 
 - `region`: if `None`, resolve it as the SDK's other clients do. MUST NOT add an environment variable.
 - `include` and `exclude`: unknown names, or both set → `ValueError`.
+- `max_content_chars` MUST be `None` or an int ≥ 1, and `action_timeout_seconds` `None` or > 0;
+  otherwise `ValueError`.
 - **Driver:** `PlaywrightBrowser`. It owns the event loop thread (R2), Playwright and the session
   registry (R8), and exposes one async method per action (§5). `BrowserTools` creates one driver,
   wraps its methods as Strands tools and returns it from `get_client()`. "The driver" in this spec
@@ -125,6 +127,9 @@ replace them.
 
 - R12. Closing a session MUST close the Playwright browser and then call `BrowserClient.stop()`. Each
   step is best-effort; the session is always removed from the registry (R8), even if a step failed.
+  The browser close is limited to 5 s, so a stuck page or a frozen connection can't delay `stop()`;
+  `stop()` MUST be called even when the close timed out. Nothing else (for example `unroute`, §6)
+  runs before the browser close.
 - R13. There is no reconnect. Before each action, if the session's CDP connection has dropped:
   - close the session as R12 does (best-effort browser close, then `BrowserClient.stop()`, and
     remove it from the registry), so the AgentCore session doesn't keep running
@@ -134,8 +139,15 @@ replace them.
   - the session MUST NOT be replaced in the same call; the model always gets this error first. After
     that, the default session is created again on first use (R9).
 
-  A drop during an action fails that action with Playwright's error; the next action reports the
-  closed session as above.
+  The same check runs when an action fails or times out: if the connection has dropped by then,
+  close the session the same way and return this error from that call instead of Playwright's error
+  or the R21 message. A call that was waiting for the session lock and finds the session closed
+  because of a drop gets this error too, not a generic "was closed".
+
+  A connection can also freeze without closing (no data, `is_connected()` still true). When the
+  R21 interrupt times out, probe the browser with `Browser.getVersion` through a browser-level CDP
+  session kept from connect (`browser.new_browser_cdp_session()`), limited to 5 s. If the probe
+  fails or times out, treat the connection as dropped as above.
 - R14. Tab tracking:
   - Pages opened by the site or by CDP (`context.on("page")`) are added as tabs and don't become
     active.
@@ -145,12 +157,14 @@ replace them.
   - When a tab is added (`main`, `new_tab`, pop-ups), open `context.new_cdp_session(page)` and keep
     it for the tab's lifetime; R21 uses it. A session attached after a page is stuck can't reach the
     page, so it MUST be opened when the tab is added. If that fails, log it and keep the tab without
-    one.
+    one. A pop-up in its own renderer that is already stuck when the `page` event fires can't be
+    reached this way; it can only be closed (`close_tab`). The README MUST say so.
 
 **Lifecycle**
 
-- R15. `close()` / `aclose()` close all sessions, stop Playwright, then stop and join the loop thread
-  (at most 10 s). Idempotent.
+- R15. `close()` / `aclose()` close all sessions, stop Playwright, then stop and join the loop thread.
+  The whole call takes at most 10 s, including the `BrowserClient.stop()` calls, which run in
+  parallel. Idempotent.
 - R16. If the driver is never closed, the same cleanup MUST run on garbage collection or at
   interpreter exit, through `weakref.finalize` (not `__del__`):
   - Cleanup state MUST live in an object that doesn't reference the driver.
@@ -158,6 +172,12 @@ replace them.
   - On the loop thread, schedule the cleanup and don't wait. On any other thread, wait at most 10 s.
   - Each cleanup step is best-effort.
   - Log one WARNING when cleanup runs without `close()` having been called.
+- R16a. Every `BrowserClient` whose `start()` was called and whose `stop()` hasn't finished MUST be
+  stopped by `close()` and by R16 cleanup, including sessions still being created and sessions
+  already removed from the registry whose `stop()` is still queued or running. Track them in the
+  cleanup state from just before `start()` until `stop()` returns; `stop()` runs at most once per
+  client. At interpreter exit the default executor may already be shut down (`to_thread` raises
+  `RuntimeError`), so cleanup MUST be able to call `stop()` on the calling thread instead.
 
 **Results and logging**
 
@@ -175,15 +195,25 @@ replace them.
 **Timeouts**
 
 - R21. Every action except `init_browser_session`, `list_browser_sessions`, `close_browser_session`
-  and `close_tab` MUST run under `asyncio.wait_for(..., action_timeout_seconds)`; `None` means no
-  limit. The limit covers the whole action, including waiting for the session lock. On timeout:
-  - the session lock is released (the cancelled action leaves its `async with`)
-  - send `Runtime.terminateExecution` to the active tab through its kept CDP session (R14),
-    best-effort and limited to 5 s in total; this stops a script that keeps the page's main thread
-    busy. A tab without a kept session is skipped (a new session can't reach a stuck page).
+  and `close_tab` MUST be limited to `action_timeout_seconds`; `None` means no limit. The limit
+  starts once the session exists (creating the default session isn't counted; AgentCore start and
+  the CDP connect have their own timeouts) and covers waiting for the session lock and the action.
+  On timeout:
+  - while still holding the session lock, cancel the action, then send `Runtime.terminateExecution`
+    to the tab the action was running on (for `new_tab`, the new tab) through that tab's kept CDP
+    session (R14), best-effort and limited to 5 s. This stops a script that keeps the page's main
+    thread busy. A tab without a kept session is skipped (a new session can't reach a stuck page).
+    Only then release the lock, so the interrupt can't hit the next queued action.
+  - if the interrupt timed out, probe the connection (R13)
   - return `Error: <tool> timed out after <n> s; the page may be unresponsive. Try close_tab or
     close_browser_session.`
   - the timeout MUST NOT close the tab or the session
+  - code that runs while an action is being cancelled (`except` / `finally`) MUST NOT await anything
+    without a limit: a timed-out call returns within `action_timeout_seconds` + 5 s (+ 5 s for the
+    probe)
+
+  `close_tab` and the R12 close steps are each limited to 5 s instead. A `close_tab` that times out
+  returns `Error: close_tab timed out; the page may be unresponsive. Try close_browser_session.`
 
 ## 5. Tools
 
@@ -199,7 +229,7 @@ docstring to the arguments below.
 | `list_browser_sessions` | — | — | `{sessions: [{session_name, description, tab_count, active_tab_id}], total_sessions}` |
 | `close_browser_session` | — | R9, R12; this session only | `{message: "Closed session <name>"}` |
 | `navigate` | `url: str` (non-empty; any scheme) | `page.goto(url)`, then `page.wait_for_load_state("networkidle")`, default timeouts. Network failures → messages in §5.1 | `{message: "Navigated to <url>", url, title}` |
-| `back` / `forward` | — | `go_back` / `go_forward`, then `wait_for_load_state("networkidle")`, as in the reference. Ignore the return value: `None` doesn't mean "no history" (same-document and `pushState` navigations also return `None`), and with no history the call does nothing and still succeeds. `url` is `page.url` after the call | `{message: "Navigated back"/"Navigated forward", url}` |
+| `back` / `forward` | — | `go_back(wait_until="commit")` / `go_forward(wait_until="commit")`, then `wait_for_load_state("networkidle")`. `commit` is required: a page restored from Chrome's back/forward cache never fires `load`, and Playwright turns that cache off only in browsers it launches, not over `connect_over_cdp`. ("Omitted arguments MUST NOT be passed" is about the model's arguments, not these.) Ignore the return value: `None` doesn't mean "no history" (same-document and `pushState` navigations also return `None`), and with no history the call does nothing and still succeeds. `url` is `page.url` after the call | `{message: "Navigated back"/"Navigated forward", url}` |
 | `refresh` | — | `reload`, then `wait_for_load_state("networkidle")` | `{message: "Page refreshed", url}` |
 | `click` | `selector: str`, `timeout: int \| None` | `page.click` | `{message: "Clicked element: <selector>"}` |
 | `type` | `selector: str`, `text: str`, `clear: bool = True`, `delay: int \| None`, `timeout: int \| None` | `clear` with no `delay`: `page.fill`. Otherwise: `fill(selector, "")` if `clear`, then `locator.press_sequentially(text, delay=delay)` | `{message: "Typed text into <selector>"}`, without the text |
@@ -208,10 +238,10 @@ docstring to the arguments below.
 | `get_html` | `selector: str \| None` | `page.content()`; or `wait_for_selector(selector, timeout=5000)`, then `inner_html` (timeout → `Element with selector '<s>' not found on the page. Please verify the selector is correct.`); R20 | `{html, truncated}` |
 | `screenshot` | `path: str \| None`, `full_page: bool = False` | `page.screenshot(path=<resolved>, full_page=...)`; no `type` argument: Playwright takes the format from the extension, as in the reference. `path` MUST end in `.png`, `.jpg` or `.jpeg`, otherwise error with nothing written. Always saves to disk; the image MUST NOT be returned to the model. `path` omitted → `screenshot_<UTC yyyymmddTHHMMSS>_<8 hex chars>.png`. `path` given → MUST be relative and resolve inside `screenshot_dir` (reject `..`, absolute paths, symlinks that escape it). Create the directory if missing | `{message: "Screenshot saved as <path>", path}`, where `path` is the saved file's absolute path |
 | `evaluate` | `script: str`, `arg: Any \| None` | `page.evaluate(script, arg)`. On `Illegal return statement`, retry once with `(function() { <script> })()` (without `arg`) and add `"wrapped": true`. Result: JSON-serialisable value, or `repr()` if it isn't; R20 applies to its serialised form | `{result, truncated}`, plus `wrapped: true` after a retry. If `truncated` is true, `result` is the cut JSON string; otherwise it's the value |
-| `new_tab` | `tab_id: str \| None`, `url: str \| None` | `context.new_page()`; duplicate id → error; becomes active; navigates if `url` is given (as `navigate`) | `{tab_id, message: "Created tab <id> and made it active"}` |
+| `new_tab` | `tab_id: str \| None` (non-empty if given), `url: str \| None` (non-empty if given) | `context.new_page()`; duplicate id → error, checked again after `new_page()` returns so a pop-up that took the id meanwhile isn't overwritten; becomes active; navigates if `url` is given (as `navigate`). If that navigation fails with an error, close the new tab (limited to 5 s), make the previous tab active again and return the error. If it times out (R21), keep the tab active and add ` The new tab <id> was kept.` to the R21 message | `{tab_id, message: "Created tab <id> and made it active"}` |
 | `switch_tab` | `tab_id: str` | unknown → error listing ids; `bring_to_front()` (log a failure, don't fail) | `{tab_id, url}` |
 | `close_tab` | `tab_id: str \| None` (default: active) | closing the last tab → error; otherwise R14 | `{closed_tab_id, active_tab_id}` |
-| `list_tabs` | — | per-tab failures become `{error}` | `{tabs: {<id>: {url, title, active}}}` |
+| `list_tabs` | — | `page.url` needs no round trip; `page.title()` is limited to 2 s per tab. Per-tab failures and timeouts become `{url, error}` (`"tab is unresponsive"` on timeout), so one stuck tab doesn't fail the call | `{tabs: {<id>: {url, title, active}}}` |
 | `get_cookies` | `urls: list[str] \| None` | `context.cookies(urls)` | `{cookies}` |
 | `set_cookies` | `cookies: list[dict]` (non-empty). The argument description and docstring MUST state that each cookie needs `name`, `value`, and either `url` or both `domain` and `path`; optional: `expires`, `httpOnly`, `secure`, `sameSite` | `context.add_cookies`; Playwright validates the fields | `{message: "Set <n> cookies"}` |
 | `network_intercept` | `action: Literal["start","read","stop"] = "start"`, `pattern: str \| None`, `capture_bodies: bool = False` | §6 | §6 |
@@ -249,13 +279,17 @@ other exception: `Error: <exception text>`.
 
 - A request is recorded when the route handler for a pattern sees it. A request whose
   `redirected_from` was recorded is recorded too, under the same patterns: Playwright calls the
-  route handler only for the first URL of a redirect chain, so each hop is found this way.
+  route handler only for the first URL of a redirect chain, so each hop is found this way. A
+  request that only a redirect brings into a pattern (the chain's first URL didn't match) is NOT
+  recorded; the docstring and README MUST say so.
 - An entry is added to the buffer only when its request completes (`requestfinished` or
   `requestfailed`), so each request is returned exactly once. `pending` is the number of recorded
   requests still in flight.
 - On `stop`, each pending request becomes an entry with `failure: "in flight at stop"`, plus
   `status` / `status_text` / `content_type` if response headers have arrived (no bodies). This
   covers server-sent events, long polling and streaming downloads, which never complete.
+- When a tab closes, each of its pending requests becomes an entry with `failure: "tab closed"`
+  (Playwright sends no completion event for them), plus response fields if they arrived.
 - Not recorded (Playwright limitations; the docstring and README MUST say so): requests handled by a
   service worker (`context.route` doesn't see them) and WebSocket traffic.
 
@@ -267,7 +301,7 @@ other exception: `Error: <exception text>`.
   throws for service-worker requests and early navigations, and that MUST NOT lose the entry.
 - `started_at` (ISO 8601) and `duration_ms`: wall-clock time from when the route handler (or, for a
   redirect hop, the `request` event) saw the request to its completion event.
-- `failure`: `request.failure` for network failures, or `"in flight at stop"`; otherwise `null`. An HTTP 4xx/5xx has a `status` and `failure: null`.
+- `failure`: `request.failure` for network failures, `"in flight at stop"` or `"tab closed"`; otherwise `null`. An HTTP 4xx/5xx has a `status` and `failure: null`.
 - Headers MUST NOT be recorded. They MAY be read internally to decide body handling.
 
 **Bodies (`capture_bodies=True`)**
@@ -277,8 +311,9 @@ other exception: `Error: <exception text>`.
   `application/x-www-form-urlencoded`, and any `*+json` or `*+xml` type. A textual body is read
   (`request.post_data_buffer`, `response.body()`), decoded as UTF-8 with replacement, and kept to
   2,000 chars.
-- Any other type → `"<binary, N bytes>"`, with N from `await request.sizes()`. Non-textual bodies
-  MUST NOT be read.
+- Any other type → `"<binary, N bytes>"`, with N from `await request.sizes()`, including N = 0.
+  Non-textual bodies MUST NOT be read. A request or response with no body and no `Content-Type`
+  (for example a GET) gives `null`.
 - If a body can't be read (redirects, a body the browser has discarded, a failed request), the field
   is `null` and the entry is still recorded.
 
@@ -308,14 +343,19 @@ other exception: `Error: <exception text>`.
 - Handlers and listeners MUST NOT take the session lock.
 - All buffer changes run on the driver loop. `read` / `stop` MUST take and clear the entries they
   return with no `await` in between, so an entry is never lost or returned twice.
-- `stop` and session close call `unroute`.
+- `stop` calls `unroute`, limited to 5 s; if that times out, the pattern is still removed from the
+  active ones. Session close doesn't call `unroute`: closing the browser removes the routes, and
+  `unroute` can wait on a stuck page (R12).
+- A `start` that fails or is cancelled after `context.route` MUST remove that route (best-effort,
+  limited to 5 s), so no route is left that `stop` can't reach.
 
 **Docstring and README**
 
 They MUST say:
 - While any pattern is active, Playwright turns off the browser's HTTP cache and pauses every
   request in the session (not only matching ones), so pages load slower until `stop`.
-- What isn't recorded: service-worker requests and WebSockets.
+- What isn't recorded: service-worker requests, WebSockets, and requests that only a redirect
+  brings into a pattern.
 - Patterns are Playwright globs: `*` doesn't cross `/`, `**` does, and a pattern without wildcards
   matches only that exact URL. Examples: `**/api/**`, `**/*.json`, `https://example.com/**`.
 
@@ -349,10 +389,13 @@ timing.
   - every Behaviour rule in the §5 table, including: `type` uses `fill` with `clear` and no `delay`,
     `press_sequentially` otherwise, and its result doesn't contain the text; `evaluate` retries on
     `Illegal return statement` and adds `wrapped: true`, and returns `repr()` for values that can't
-    be serialised; `get_html`'s selector-timeout message; `new_tab` with a duplicate id → error, and
-    with `url` navigates; `switch_tab` with an unknown id lists the ids, and a `bring_to_front`
+    be serialised; `get_html`'s selector-timeout message; `new_tab` with a duplicate id → error, with
+    an empty `tab_id` or `url` → error, and with `url` navigates; a `new_tab` navigation error closes
+    the new tab and restores the previous active tab; a pop-up that arrives during `new_tab` and takes
+    the requested id stays listed; `switch_tab` with an unknown id lists the ids, and a `bring_to_front`
     failure doesn't fail the call; `close_tab` defaults to the active tab; `list_tabs` per-tab
-    errors; `set_cookies` with an empty list → error
+    errors, and a tab whose `title()` never returns gives `{url, error: "tab is unresponsive"}`
+    while the other tabs are listed; `set_cookies` with an empty list → error
   - every tool's function is a coroutine function (R1)
 - T2. Two consecutive `asyncio.run(...)` calls and two sync `agent(...)` calls reuse one AgentCore
   session and one CDP connection.
@@ -372,7 +415,10 @@ timing.
     as `main`, and a new page is opened only when there's none
   - closing (R12): the browser is closed before `stop()`; a failing browser close still calls
     `stop()`; the session leaves the registry either way; other sessions are untouched
+  - a browser close that never returns still calls `stop()`, within 5 s (R12)
   - `start_session`, `stop_session` and `get_client()` (§2)
+  - constructor: `max_content_chars` 0 or negative and `action_timeout_seconds` 0 or negative →
+    `ValueError`; `None` accepted for both
 - T6. Tabs:
   - `main` exists; ids never repeat
   - pop-ups registered and not activated
@@ -384,13 +430,18 @@ timing.
     removes the session; `connect_over_cdp` is not called again
   - named session: later calls get "not found"; default session: the call after the error starts a
     new AgentCore session
-  - a drop during an action fails that action; the next action reports the closed session
+  - a drop during an action (the action raises or times out, then `is_connected()` is false) returns
+    the R13 error from that same call and closes the session
+  - with 3 calls queued on the session lock when the drop is found, all 3 get the R13 error
+  - frozen connection: after an action times out and the interrupt times out, a hanging
+    `Browser.getVersion` probe closes the session as R13 does and the call returns the R13 error; a
+    probe that succeeds keeps the session
   - `network_intercept` buffers are discarded with the session
   - a failing `new_cdp_session` when a tab is added doesn't fail the action
 - T8. Navigation:
   - all four tools wait for `networkidle`; a timeout → error
   - `back`/`forward` succeed when `go_back`/`go_forward` return `None` (no history, and
-    same-document navigation); `url` is the URL after the call
+    same-document navigation); `url` is the URL after the call; they pass `wait_until="commit"`
   - each §5.1 code gives its exact message, tested with two `ERR_CERT_` codes
     (`ERR_CERT_AUTHORITY_INVALID`, `ERR_CERT_DATE_INVALID`); any other exception gives
     `Error: <exception text>`
@@ -415,6 +466,13 @@ timing.
   - no deadlock with `navigate`
   - an in-flight request isn't returned until it completes, then is returned once; `pending` counts it
   - `stop` with a pending request returns it with `failure: "in flight at stop"`
+  - closing a tab turns its pending requests into entries with `failure: "tab closed"`; `pending`
+    drops accordingly
+  - session close doesn't call `unroute`, and finishes when `unroute` would hang; `stop` with a
+    hanging `unroute` returns within 5 s and the pattern is no longer active
+  - a `start` cancelled (R21) after `context.route` removes the route
+  - a zero-byte non-textual body gives `"<binary, 0 bytes>"`; no body and no `Content-Type` gives
+    `null`
   - a request whose `redirected_from` was recorded is recorded under the same patterns
   - binary bodies aren't read and show `"<binary, N bytes>"`; the request body is judged by the
     request's content type
@@ -440,6 +498,14 @@ timing.
 - T16. Lifecycle:
   - `close()`, `aclose()` and both context managers (sync and async) stop every AgentCore session,
     stop Playwright and join the loop thread; each is idempotent (R15)
+  - `close()` with three slow `stop()` calls finishes within 10 s (they run in parallel)
+  - R16a, each with barriers in the fake `BrowserClient`:
+    - a subprocess gets SIGINT while `start()` is running, and another while `connect_over_cdp` is
+      running; each stops the started session (marker file)
+    - a subprocess exits while a daemon thread is in the first tool call; its session is stopped
+    - `close()` called while `close_browser_session` (and, separately, an R13 close) has removed the
+      session from the registry but its `stop()` hasn't run yet: `stop()` runs exactly once
+    - `close()` while a session finishes creating and its browser close is slow: `stop()` runs
   - garbage collection of an unclosed driver stops its sessions and warns once
   - `close()` followed by garbage collection runs once, with no warning
   - not collected while an `Agent` holds its tools
@@ -447,16 +513,22 @@ timing.
   - a failing step doesn't stop later steps
   - a subprocess exiting without `close()` stops its session within 15 s, observed through a fake
     `BrowserClient` whose `stop()` writes a marker file
-- T17. Timeouts (R21):
+- T17. Timeouts (R21), parametrized over all 18 limited tools:
   - an action whose mocked Playwright call never returns fails after `action_timeout_seconds` with
     the R21 message
-  - the session lock is released: the next call on that session runs
-  - `Runtime.terminateExecution` is sent to the active tab through its kept CDP session; a failing or
-    hanging send doesn't change the result or exceed its 5 s limit; a tab without a kept session is
-    skipped
-  - the tab and the session stay open
-  - `init_browser_session`, `list_browser_sessions`, `close_browser_session` and `close_tab` aren't
-    limited; `action_timeout_seconds=None` disables the limit
+  - the session lock is released after the interrupt: the next call on that session runs, and a
+    queued call doesn't start before `Runtime.terminateExecution` was sent (barrier)
+  - `Runtime.terminateExecution` is sent to the tab the action ran on through its kept CDP session,
+    including for `new_tab(url=...)` (the new tab, not the previous one); a failing or hanging send
+    doesn't change the result or exceed its 5 s limit; a tab without a kept session is skipped
+  - the tab and the session stay open; a timed-out `new_tab(url=...)` keeps its tab active and the
+    message says so
+  - cleanup that hangs during cancellation (for example `page.close()` in `new_tab`, `detach()` in
+    `execute_cdp`) doesn't push the call past the limit + 5 s
+  - creating the default session isn't counted: a slow `start` followed by a fast action succeeds
+  - `init_browser_session`, `list_browser_sessions` and `close_browser_session` aren't limited;
+    `close_tab` with a hanging `page.close()` returns its error within 5 s;
+    `action_timeout_seconds=None` disables the limit
 
 Integration tests in `tests_integ/tools/integrations/strands/`, following
 `tests_integ/payments/integrations/strands/test_payment_tools_integration.py`:
