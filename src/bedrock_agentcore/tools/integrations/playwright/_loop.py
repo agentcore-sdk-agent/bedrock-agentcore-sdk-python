@@ -21,6 +21,7 @@ def _run_forever(loop: asyncio.AbstractEventLoop) -> None:
             for task in tasks:
                 task.cancel()
             loop.run_until_complete(asyncio.gather(*tasks, return_exceptions=True))
+        loop.run_until_complete(asyncio.sleep(0))  # run done-callbacks still queued, e.g. passing results to callers
     finally:
         loop.close()
 
@@ -67,6 +68,7 @@ class LoopThread:
             return await asyncio.wrap_future(future)
         except asyncio.CancelledError:
             if self._stopped and future.cancelled():  # cancelled by shutdown before the task started
+                coro.close()
                 raise RuntimeError(_CLOSED) from None
             raise
 

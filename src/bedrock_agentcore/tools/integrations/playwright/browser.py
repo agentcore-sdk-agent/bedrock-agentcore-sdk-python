@@ -756,7 +756,14 @@ class PlaywrightBrowser:
 
     def close(self) -> None:
         """Close every session, stop Playwright and the loop thread. Idempotent."""
-        self._state.closed_explicitly = True
+        state = self._state
+        if self._finalizer.alive and state.loop.loop is not None and not state.loop.in_loop_thread():
+            try:
+                asyncio.get_running_loop()
+                logger.warning("close() blocks the running event loop while it waits; use aclose() or 'async with'.")
+            except RuntimeError:
+                pass  # no event loop on this thread
+        state.closed_explicitly = True
         self._finalizer()
 
     async def aclose(self) -> None:
@@ -945,6 +952,9 @@ class PlaywrightBrowser:
         state = self._state
 
         async def run() -> None:
+            creating = state.creating.get(name)
+            if creating is not None:  # close it once it exists
+                await asyncio.gather(creating, return_exceptions=True)
             session = state.sessions.get(name)
             if session is None:
                 return

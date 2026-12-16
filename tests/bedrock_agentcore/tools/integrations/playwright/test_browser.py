@@ -651,6 +651,33 @@ async def test_session_created_during_a_slow_close_is_still_stopped(fake, driver
     assert [c.stopped for c in fake.clients] == [True, True]
 
 
+async def test_close_browser_session_waits_for_a_session_being_created(fake, driver):
+    started, release = threading.Event(), threading.Event()
+    fake.on_start = lambda client: (started.set(), release.wait(5))
+    creating = asyncio.ensure_future(driver.init_browser_session("slow-session", "slow"))
+    assert await asyncio.to_thread(started.wait, 5)
+    closing = asyncio.ensure_future(driver.close_browser_session("slow-session"))
+    await asyncio.sleep(0.1)
+    assert not closing.done()
+    release.set()
+    await creating
+    assert await closing == {"message": "Closed session slow-session"}
+    assert driver._state.sessions == {} and fake.clients[0].stopped
+
+
+async def test_sync_close_on_a_running_event_loop_warns(fake, driver, caplog):
+    await driver.get_text()
+    driver.close()
+    assert "use aclose()" in caplog.text
+
+
+async def test_aclose_does_not_warn(fake, driver, caplog):
+    await driver.get_text()
+    await driver.aclose()
+    driver.close()
+    assert "use aclose()" not in caplog.text
+
+
 async def test_cancelled_close_still_stops_the_session(fake, driver):
     await driver.get_text()
     entered, release = asyncio.Event(), asyncio.Event()
