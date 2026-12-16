@@ -39,6 +39,7 @@ the same cleanup runs when the object is garbage collected or the interpreter ex
 | `start_options` | `None` | Extra keyword arguments for `BrowserClient.start`: `viewport`, `proxy_configuration`, `profile_configuration`, ... |
 | `max_content_chars` | `20000` | Size limit for text returned to the model; `None` disables it |
 | `screenshot_dir` | `screenshots` | Where screenshots are saved, relative to the working directory |
+| `action_timeout_seconds` | `120` | Time limit for each action, see below; `None` disables it |
 | `include` / `exclude` | `None` | Tool subset, see below |
 
 The tools work from sync `agent(...)` calls, from async code, and with Strands' concurrent tool
@@ -57,7 +58,12 @@ browser.stop_session()` stops one, and `browser.get_client()` returns the underl
 Each session starts with a tab named `main`. `new_tab` opens a tab and makes it active;
 `switch_tab`, `close_tab` and `list_tabs` manage them. Pages opened by the site (pop-ups,
 `target=_blank` links) appear as new tabs but don't become active. If the CDP connection drops,
-the next action reconnects once to the same AgentCore session.
+the next action reconnects once to the same AgentCore session. Tabs keep their ids and the active
+tab stays active; if the active tab was lost, the result says which tab is active now (`notice`).
+
+Every action except `init_browser_session`, `list_browser_sessions`, `close_browser_session` and
+`close_tab` fails after `action_timeout_seconds`, for example when a script keeps the page busy. The
+tools then stop the script running in the active tab; the tab and the session stay open.
 
 | Group | Tools |
 |---|---|

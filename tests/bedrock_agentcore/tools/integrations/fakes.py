@@ -33,6 +33,7 @@ class FakePage(Emitter):
     def __init__(self, context, url="about:blank"):
         super().__init__()
         self.id = next(_page_ids)
+        self.target_id = f"target-{self.id}"
         self.context = context
         self.url = url
         self.closed = False
@@ -70,6 +71,23 @@ class FakeCDPSession:
         self.detach = AsyncMock()
 
 
+class PageCDPSession:
+    """Answers ``Target.getTargetInfo`` via ``context.target_info``; other calls go to ``context.cdp``."""
+
+    def __init__(self, context, page):
+        self.context = context
+        self.page = page
+
+    async def send(self, method, *params):
+        if method == "Target.getTargetInfo":
+            return await self.context.target_info(self.page)
+        self.context.cdp_calls.append((self.page, method))
+        return await self.context.cdp.send(method, *params)
+
+    async def detach(self):
+        await self.context.cdp.detach()
+
+
 class FakeContext(Emitter):
     def __init__(self, page_count=1):
         super().__init__()
@@ -81,7 +99,9 @@ class FakeContext(Emitter):
         self.route = AsyncMock(side_effect=lambda pattern, handler: self.routes.append((pattern, handler)))
         self.unroute = AsyncMock(side_effect=lambda pattern, handler: self.routes.remove((pattern, handler)))
         self.cdp = FakeCDPSession()
-        self.new_cdp_session = AsyncMock(return_value=self.cdp)
+        self.cdp_calls = []
+        self.target_info = AsyncMock(side_effect=lambda page: {"targetInfo": {"targetId": page.target_id}})
+        self.new_cdp_session = AsyncMock(side_effect=lambda page: PageCDPSession(self, page))
 
     async def _new_page(self):
         page = FakePage(self)

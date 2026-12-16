@@ -69,6 +69,7 @@ class BrowserTools:
         start_options: Optional[dict[str, Any]] = None,
         max_content_chars: Optional[int] = 20_000,
         screenshot_dir: Union[str, "os.PathLike[str]"] = "screenshots",
+        action_timeout_seconds: Optional[float] = 120,
         include: Optional[Iterable[str]] = None,
         exclude: Optional[Iterable[str]] = None,
     ) -> None:
@@ -81,6 +82,7 @@ class BrowserTools:
             start_options: Extra keyword arguments for ``BrowserClient.start`` (viewport, proxy, profile, ...).
             max_content_chars: Limit for text returned to the model; ``None`` disables truncation.
             screenshot_dir: Directory screenshots are saved to, relative to the working directory.
+            action_timeout_seconds: Time limit for each browser action; ``None`` disables it.
             include: Only expose these tool names.
             exclude: Expose every tool except these names.
 
@@ -94,6 +96,7 @@ class BrowserTools:
             start_options=start_options,
             max_content_chars=max_content_chars,
             screenshot_dir=screenshot_dir,
+            action_timeout_seconds=action_timeout_seconds,
         )
         all_tools = {t.tool_name: t for factory in _FACTORIES for t in factory(self._driver)}
         for name, agent_tool in all_tools.items():

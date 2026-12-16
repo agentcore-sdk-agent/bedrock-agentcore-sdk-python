@@ -1,3 +1,4 @@
+import asyncio
 import gc
 import inspect
 import json
@@ -281,6 +282,21 @@ async def test_get_html_selector(fake, browser):
     assert err(await browser.get_html(selector="#x")) == (
         "Error: Element with selector '#x' not found on the page. Please verify the selector is correct."
     )
+
+
+async def test_action_timeout_becomes_error_result(fake, tmp_path):
+    async def hang(*_args):
+        await asyncio.sleep(3600)
+
+    async with BrowserTools("us-west-2", screenshot_dir=tmp_path, action_timeout_seconds=0.2) as tools:
+        await tools.get_text()
+        main_page(tools).text_content.side_effect = hang
+        assert err(await tools.get_text()) == (
+            "Error: get_text timed out after 0.2 s; the page may be unresponsive. "
+            "Try close_tab or close_browser_session."
+        )
+        main_page(tools).text_content.side_effect = None
+        assert ok(await tools.get_text())["text"] == "page text"
 
 
 def test_every_tool_is_a_coroutine_function(fake, browser):

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import textwrap
 import threading
+import time
 import weakref
 from datetime import datetime, timezone
 from pathlib import Path
@@ -329,17 +330,66 @@ async def test_list_tabs_per_tab_errors(fake, driver):
 # ---------------------------------------------------------------- T7: reconnect
 
 
+async def drop_connection(fake, driver, *target_ids):
+    """Like Playwright: every page reports ``close`` before the browser disconnects."""
+    for old in list(fake.browsers[-1].contexts[0].pages):
+        await on_loop(driver, old.close())
+    fake.browsers[-1].connected = False
+    context = FakeContext(page_count=len(target_ids))
+    for new, target_id in zip(context.pages, target_ids, strict=True):
+        new.target_id = target_id
+    fake.next_browsers = [FakeBrowser(context)]
+    return context
+
+
 async def test_reconnect_rebuilds_tabs_without_new_session(fake, driver):
     await driver.new_tab("extra")
-    fake.browsers[0].connected = False
-    fake.next_browsers = [FakeBrowser(FakeContext(page_count=2))]
-    await driver.navigate("https://example.com")
+    context = await drop_connection(fake, driver, "unknown-1", "unknown-2")
+    result = await driver.navigate("https://example.com")
     assert len(fake.clients) == 1
     assert fake.playwright.chromium.connect_over_cdp.await_count == 2
     s = session(driver)
-    assert s.context is fake.browsers[1].contexts[0]
-    assert list(s.tabs) == ["main", "tab_2"]
-    assert s.tabs["main"] is fake.browsers[1].contexts[0].pages[0]
+    assert s.context is context
+    assert list(s.tabs) == ["tab_2", "tab_3"]
+    assert (s.active_tab_id, result["notice"]) == ("tab_3", "Active tab extra closed during reconnect; now tab_3")
+
+
+async def test_reconnect_keeps_tab_ids_and_the_active_tab(fake, driver):
+    await driver.new_tab("search")
+    await driver.new_tab("docs")
+    await driver.switch_tab("search")
+    targets = {tab_id: p.target_id for tab_id, p in session(driver).tabs.items()}
+    context = await drop_connection(fake, driver, "brand-new", targets["search"], targets["main"])
+    result = await driver.get_text()
+    s = session(driver)
+    assert list(s.tabs) == ["main", "search", "tab_3"]  # docs is gone; the new page gets the next id
+    assert s.tabs["search"] is context.pages[1] and s.tabs["tab_3"] is context.pages[0]
+    assert s.active_tab_id == "search" and "notice" not in result
+    context.pages[1].text_content.assert_awaited_once()
+
+
+async def test_reconnect_without_the_active_tab_adds_a_notice_once(fake, driver):
+    await driver.new_tab("search")
+    await drop_connection(fake, driver, page(driver).target_id)
+    result = await driver.get_text()
+    assert result["notice"] == "Active tab search closed during reconnect; now main"
+    assert session(driver).active_tab_id == "main"
+    assert "notice" not in await driver.get_text()
+
+
+async def test_unreadable_target_ids(fake, driver, caplog):
+    await driver.get_text()
+    live = fake.browsers[0].contexts[0]
+    live.target_info.side_effect = RuntimeError("cdp")
+    assert (await driver.new_tab("search"))["tab_id"] == "search"  # recording failed but the action didn't
+    assert page(driver, "search") not in session(driver).target_ids
+    assert "Failed to read the CDP target id" in caplog.text
+    context = await drop_connection(fake, driver, page(driver).target_id, "unreadable")
+    context.target_info.side_effect = (
+        lambda p: {} if p.target_id == "unreadable" else {"targetInfo": {"targetId": p.target_id}}
+    )
+    await driver.get_text()
+    assert list(session(driver).tabs) == ["main", "tab_2"]
 
 
 async def test_failed_reconnect_is_tried_once_and_not_replaced(fake, driver):
@@ -362,6 +412,114 @@ async def test_partial_reconnect_is_not_treated_as_connected(fake, driver):
     assert fake.browsers[1].close.await_count == 1
     await driver.get_text()
     assert fake.playwright.chromium.connect_over_cdp.await_count == 3
+
+
+# ---------------------------------------------------------------- T17: timeouts
+
+
+async def hang(*_args, **_kwargs):
+    await asyncio.sleep(3600)
+
+
+TIMEOUT_MESSAGE = (
+    "get_text timed out after 0.2 s; the page may be unresponsive. Try close_tab or close_browser_session."
+)
+
+
+@pytest.fixture
+def timed(fake, tmp_path):
+    driver = PlaywrightBrowser("us-west-2", screenshot_dir=tmp_path, action_timeout_seconds=0.2)
+    yield driver
+    driver.close()
+
+
+async def test_hung_action_times_out_and_interrupts_the_active_tab(fake, timed):
+    await timed.new_tab("search")
+    hung = page(timed, "search")
+    hung.text_content.side_effect = hang
+    context = fake.browsers[0].contexts[0]
+    sessions_opened = context.new_cdp_session.await_count
+    with pytest.raises(RuntimeError) as e:
+        await timed.get_text()
+    assert str(e.value) == TIMEOUT_MESSAGE
+    assert context.cdp_calls == [(hung, "Runtime.terminateExecution")]
+    assert context.new_cdp_session.await_count == sessions_opened  # uses the session kept since the tab was added
+    hung.text_content.side_effect = None
+    assert (await timed.get_text())["text"] == "page text"  # lock released, tab and session still open
+    assert not hung.closed and not fake.clients[0].stopped and list(timed._state.sessions) == ["default"]
+
+
+async def test_wait_for_the_session_lock_counts_towards_the_timeout(fake, timed):
+    await timed.get_text()
+    release = asyncio.Event()
+
+    async def hold():
+        async with session(timed).lock:
+            await release.wait()
+
+    holder = asyncio.run_coroutine_threadsafe(hold(), timed._state.loop.loop)
+    with pytest.raises(RuntimeError, match="get_text timed out"):
+        await timed.get_text()
+    timed._state.loop.loop.call_soon_threadsafe(release.set)
+    holder.result(5)
+
+
+async def test_tab_without_kept_cdp_session_is_interrupted_through_a_new_one(fake, timed):
+    await timed.get_text()
+    s = session(timed)
+    s.cdp_sessions.clear()
+    page(timed).text_content.side_effect = hang
+    context = fake.browsers[0].contexts[0]
+    with pytest.raises(RuntimeError, match="get_text timed out"):
+        await timed.get_text()
+    assert context.cdp_calls == [(page(timed), "Runtime.terminateExecution")]
+    context.cdp.detach.assert_awaited_once()
+
+
+@pytest.mark.parametrize("failure", [RuntimeError("cdp"), "hang"])
+async def test_failing_or_hanging_interrupt_does_not_change_the_result(fake, timed, monkeypatch, failure):
+    monkeypatch.setattr(browser_module, "_CDP_TIMEOUT_SECONDS", 0.2)
+    await timed.get_text()
+    page(timed).text_content.side_effect = hang
+    fake.browsers[0].contexts[0].cdp.send.side_effect = hang if failure == "hang" else failure
+    started = asyncio.get_running_loop().time()
+    with pytest.raises(RuntimeError) as e:
+        await timed.get_text()
+    assert str(e.value) == TIMEOUT_MESSAGE
+    assert asyncio.get_running_loop().time() - started < 2
+
+
+async def test_session_tools_and_close_tab_are_not_limited(fake, timed):
+    fake.on_start = lambda _client: time.sleep(0.4)
+    await timed.init_browser_session("slow-session", "slow")
+    await timed.new_tab("extra", session_name="slow-session")
+
+    async def slow_close():
+        await asyncio.sleep(0.4)
+
+    page(timed, "extra", "slow-session").close.side_effect = slow_close
+    await timed.close_tab("extra", session_name="slow-session")
+    fake.browsers[0].close.side_effect = slow_close
+    page(timed, name="slow-session").text_content.side_effect = hang
+    pending = asyncio.ensure_future(timed.get_text(session_name="slow-session"))
+    await asyncio.sleep(0.05)
+    assert (await timed.list_browser_sessions())["total_sessions"] == 1  # while the session is busy
+    await timed.close_browser_session("slow-session")
+    with pytest.raises(RuntimeError, match="timed out"):
+        await pending
+
+
+async def test_no_limit_when_timeout_is_none(fake, tmp_path):
+    with PlaywrightBrowser("us-west-2", screenshot_dir=tmp_path, action_timeout_seconds=None) as driver:
+        await driver.get_text()
+
+        async def slow(*_args):
+            await asyncio.sleep(0.3)
+            return "late"
+
+        page(driver).text_content.side_effect = slow
+        assert (await driver.get_text())["text"] == "late"
+        assert fake.browsers[0].contexts[0].cdp_calls == []
 
 
 # ---------------------------------------------------------------- cancellation
@@ -572,7 +730,7 @@ async def test_execute_cdp_sends_any_method_and_always_detaches(fake, driver):
     await driver.get_text()
     context = fake.browsers[0].contexts[0]
     assert await driver.execute_cdp("Anything.goes", {"a": 1}) == {"result": {"ok": True}, "truncated": False}
-    context.new_cdp_session.assert_awaited_once_with(page(driver))
+    context.new_cdp_session.assert_awaited_with(page(driver))
     context.cdp.send.assert_awaited_once_with("Anything.goes", {"a": 1})
     context.cdp.detach.assert_awaited_once()
     context.cdp.send.side_effect = RuntimeError("bad method")

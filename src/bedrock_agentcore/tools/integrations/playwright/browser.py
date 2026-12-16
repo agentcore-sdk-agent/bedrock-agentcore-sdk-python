@@ -22,7 +22,7 @@ from bedrock_agentcore.tools.browser_client import BrowserClient
 from ._loop import LoopThread
 
 if TYPE_CHECKING:
-    from playwright.async_api import Browser, BrowserContext, Page, Playwright, Request, Response
+    from playwright.async_api import Browser, BrowserContext, CDPSession, Page, Playwright, Request, Response
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +31,7 @@ T = TypeVar("T")
 INSTALL_HINT = "pip install 'bedrock-agentcore[strands-agents-browser]'"
 DEFAULT_SESSION = "default"
 CLEANUP_TIMEOUT_SECONDS = 10.0
+_CDP_TIMEOUT_SECONDS = 5.0
 
 _SESSION_NAME_RE = re.compile(r"^[a-z0-9-]{10,36}$")
 _SCREENSHOT_EXTENSIONS = (".png", ".jpg", ".jpeg")
@@ -457,6 +458,11 @@ class _Session:
         self.lock = asyncio.Lock()
         self.closed = False
         self.network = _NetworkRecorder(self)
+        self.target_ids: dict["Page", str] = {}
+        self.cdp_sessions: dict["Page", "CDPSession"] = {}
+        self.saved_tabs: list[tuple[str, str]] = []  # (tab id, target id) after the last action
+        self.saved_active: Optional[str] = None
+        self.notice: Optional[str] = None
         self._tab_counter = 0
 
     def tab_id_of(self, page: "Page") -> Optional[str]:
@@ -490,8 +496,50 @@ class _Session:
         if tab_id is None:
             return
         del self.tabs[tab_id]
+        self.target_ids.pop(page, None)
+        self.cdp_sessions.pop(page, None)
         if self.active_tab_id == tab_id:
             self.active_tab_id = next(reversed(self.tabs), None)
+
+    async def record_target(self, page: "Page") -> Optional[str]:
+        """Read the tab's CDP target id (R14), keeping the CDP session to interrupt the tab later (R21)."""
+        assert self.context is not None
+        try:
+            cdp = await asyncio.wait_for(self.context.new_cdp_session(page), _CDP_TIMEOUT_SECONDS)
+            info = await asyncio.wait_for(cdp.send("Target.getTargetInfo"), _CDP_TIMEOUT_SECONDS)
+            target_id: str = info["targetInfo"]["targetId"]
+        except Exception as e:
+            logger.warning("Failed to read the CDP target id of a tab in session %s: %s", self.name, type(e).__name__)
+            return None
+        self.target_ids[page] = target_id
+        self.cdp_sessions[page] = cdp
+        return target_id
+
+    def save_tabs(self) -> None:
+        """Remember tab ids by target id; pages already report ``close`` while a dropped connection still looks up."""
+        if self.browser is not None and self.browser.is_connected():
+            self.saved_tabs = [(tid, self.target_ids[p]) for tid, p in self.tabs.items() if p in self.target_ids]
+            self.saved_active = self.active_tab_id
+
+    async def interrupt(self) -> None:
+        """Best-effort ``Runtime.terminateExecution`` on the active tab, limited to 5 s (R21)."""
+        page = self.tabs.get(self.active_tab_id or "")
+        if page is None or self.context is None or self.closed:
+            return
+        context, kept = self.context, self.cdp_sessions.get(page)
+
+        async def terminate() -> None:
+            # A CDP session attached after the page hung can't reach it, so prefer the one kept from R14.
+            cdp = kept or await context.new_cdp_session(page)
+            try:
+                await cdp.send("Runtime.terminateExecution")
+            finally:
+                if cdp is not kept:
+                    await _best_effort("detach a CDP session", lambda: asyncio.wait_for(cdp.detach(), 5))
+
+        await _best_effort(
+            "stop the script of the active tab", lambda: asyncio.wait_for(terminate(), _CDP_TIMEOUT_SECONDS)
+        )
 
     async def connect(self, playwright: "Playwright") -> None:
         url, headers = await asyncio.to_thread(self.client.generate_ws_headers)
@@ -508,17 +556,30 @@ class _Session:
             raise RuntimeError("The AgentCore browser session has no browser context")
         context = browser.contexts[0]
         self.context = context
-        self.tabs, self.active_tab_id = {}, None
-        pages = list(context.pages)
-        if pages:
-            for page in pages:
-                self.track(page, "main" if not self.tabs else None)
+        self.tabs, self.active_tab_id, self.target_ids, self.cdp_sessions = {}, None, {}, {}
+        pages = list(context.pages) or [await context.new_page()]
+        saved = {target_id: tab_id for tab_id, target_id in self.saved_tabs}
+        matched: dict[str, "Page"] = {}
+        for page in pages:
+            target_id = await self.record_target(page)
+            if target_id in saved:
+                matched[saved[target_id]] = page
+        for tab_id, _ in self.saved_tabs:  # tabs keep their ids and order across a reconnect (R13)
+            if tab_id in matched:
+                self.track(matched[tab_id], tab_id)
+        for page in pages:
+            self.track(page, "main" if not self.saved_tabs and not self.tabs else None)
+        previous = self.saved_active
+        if previous in self.tabs:
+            self.active_tab_id = previous
         else:
-            self.track(await context.new_page(), "main")
-        self.active_tab_id = "main"
+            self.active_tab_id = "main" if previous is None and "main" in self.tabs else next(reversed(self.tabs))
+            if previous is not None:
+                self.notice = f"Active tab {previous} closed during reconnect; now {self.active_tab_id}"
 
-        def on_page(page: "Page") -> None:
+        async def on_page(page: "Page") -> None:
             self.track(page)
+            await self.record_target(page)
 
         context.on("page", on_page)
         await self.network.attach(context)
@@ -645,6 +706,7 @@ class PlaywrightBrowser:
         start_options: Optional[dict[str, Any]] = None,
         max_content_chars: Optional[int] = 20_000,
         screenshot_dir: Union[str, "os.PathLike[str]"] = "screenshots",
+        action_timeout_seconds: Optional[float] = 120,
     ) -> None:
         """Create the driver. Nothing starts until the first action.
 
@@ -655,6 +717,7 @@ class PlaywrightBrowser:
             start_options: Extra keyword arguments for ``BrowserClient.start`` (viewport, proxy, ...).
             max_content_chars: Limit for text returned by content tools; ``None`` disables it.
             screenshot_dir: Directory screenshots are saved to, relative to the working directory.
+            action_timeout_seconds: Time limit for each page action; ``None`` disables it.
         """
         self.region = region
         self.identifier = identifier
@@ -662,6 +725,7 @@ class PlaywrightBrowser:
         self.start_options = dict(start_options or {})
         self.max_content_chars = max_content_chars
         self.screenshot_dir = Path(os.path.abspath(screenshot_dir))
+        self.action_timeout_seconds = action_timeout_seconds
         self._state = _DriverState()
         self._finalizer = weakref.finalize(self, self._state)
 
@@ -756,25 +820,51 @@ class PlaywrightBrowser:
         return await self._state.loop.run(coro)
 
     async def _act(
-        self, session_name: Optional[str], action: Callable[[_Session], Awaitable[dict[str, Any]]]
+        self,
+        session_name: Optional[str],
+        action: Callable[[_Session], Awaitable[dict[str, Any]]],
+        *,
+        tool: Optional[str],
     ) -> dict[str, Any]:
+        """Run ``action`` under the session lock; ``tool`` names it for the R21 time limit (``None``: no limit)."""
+        session: Optional[_Session] = None
+
         async def run() -> dict[str, Any]:
+            nonlocal session
             session = await self._session(session_name)
             async with session.lock:
                 if session.closed:
                     raise RuntimeError(f"Session '{session.name}' was closed")
-                await session.ensure_connected(await self._state.get_playwright())
-                return await action(session)
+                try:
+                    await session.ensure_connected(await self._state.get_playwright())
+                    payload = await action(session)
+                finally:
+                    session.save_tabs()
+                if session.notice:
+                    payload["notice"], session.notice = session.notice, None
+                return payload
 
-        return await self._state.loop.run(run())
+        async def limited() -> dict[str, Any]:
+            timeout = self.action_timeout_seconds if tool else None
+            try:
+                return await asyncio.wait_for(run(), timeout)
+            except asyncio.TimeoutError:
+                if session is not None:
+                    await session.interrupt()
+                raise RuntimeError(
+                    f"{tool} timed out after {timeout:g} s; the page may be unresponsive. "
+                    "Try close_tab or close_browser_session."
+                ) from None
+
+        return await self._state.loop.run(limited())
 
     async def _act_on_page(
-        self, session_name: Optional[str], action: Callable[["Page"], Awaitable[dict[str, Any]]]
+        self, session_name: Optional[str], action: Callable[["Page"], Awaitable[dict[str, Any]]], *, tool: str
     ) -> dict[str, Any]:
         async def run(session: _Session) -> dict[str, Any]:
             return await action(await session.active_page())
 
-        return await self._act(session_name, run)
+        return await self._act(session_name, run, tool=tool)
 
     # -- sessions
 
@@ -854,7 +944,7 @@ class PlaywrightBrowser:
         """Open ``url`` in the active tab and wait for the network to go idle."""
         if not url:
             raise ValueError("url must not be empty")
-        return await self._act_on_page(session_name, lambda page: self._goto(page, url))
+        return await self._act_on_page(session_name, lambda page: self._goto(page, url), tool="navigate")
 
     async def _history(
         self, session_name: Optional[str], direction: Literal["back", "forward", "refresh"]
@@ -872,7 +962,7 @@ class PlaywrightBrowser:
             await page.wait_for_load_state("networkidle")
             return {"message": message, "url": page.url}
 
-        return await self._act_on_page(session_name, run)
+        return await self._act_on_page(session_name, run, tool=direction)
 
     async def back(self, session_name: Optional[str] = None) -> dict[str, Any]:
         """Go back in history; without history this does nothing."""
@@ -897,7 +987,7 @@ class PlaywrightBrowser:
             await page.click(selector, **kwargs)
             return {"message": f"Clicked element: {selector}"}
 
-        return await self._act_on_page(session_name, run)
+        return await self._act_on_page(session_name, run, tool="click")
 
     async def type(
         self,
@@ -922,7 +1012,7 @@ class PlaywrightBrowser:
                 await page.locator(selector).press_sequentially(text, **kwargs)
             return {"message": f"Typed text into {selector}"}
 
-        return await self._act_on_page(session_name, run)
+        return await self._act_on_page(session_name, run, tool="type")
 
     async def press_key(self, key: str, session_name: Optional[str] = None) -> dict[str, Any]:
         """Press a keyboard key, e.g. ``Enter``."""
@@ -931,7 +1021,7 @@ class PlaywrightBrowser:
             await page.keyboard.press(key)
             return {"message": f"Pressed key: {key}"}
 
-        return await self._act_on_page(session_name, run)
+        return await self._act_on_page(session_name, run, tool="press_key")
 
     # -- content
 
@@ -942,7 +1032,7 @@ class PlaywrightBrowser:
             text, truncated = truncate(await page.text_content(selector or "body") or "", self.max_content_chars)
             return {"text": text, "truncated": truncated}
 
-        return await self._act_on_page(session_name, run)
+        return await self._act_on_page(session_name, run, tool="get_text")
 
     async def get_html(self, selector: Optional[str] = None, session_name: Optional[str] = None) -> dict[str, Any]:
         """Return the page HTML, or the inner HTML of ``selector``."""
@@ -962,7 +1052,7 @@ class PlaywrightBrowser:
             html, truncated = truncate(html, self.max_content_chars)
             return {"html": html, "truncated": truncated}
 
-        return await self._act_on_page(session_name, run)
+        return await self._act_on_page(session_name, run, tool="get_html")
 
     def _screenshot_path(self, path: Optional[str]) -> Path:
         if path is None:
@@ -991,7 +1081,7 @@ class PlaywrightBrowser:
             await page.screenshot(path=str(target), full_page=full_page)
             return {"message": f"Screenshot saved as {target}", "path": str(target)}
 
-        return await self._act_on_page(session_name, run)
+        return await self._act_on_page(session_name, run, tool="screenshot")
 
     async def evaluate(self, script: str, arg: Any = None, session_name: Optional[str] = None) -> dict[str, Any]:
         """Evaluate JavaScript in the active tab and return its result."""
@@ -1010,7 +1100,7 @@ class PlaywrightBrowser:
                 payload["wrapped"] = True
             return payload
 
-        return await self._act_on_page(session_name, run)
+        return await self._act_on_page(session_name, run, tool="evaluate")
 
     # -- tabs
 
@@ -1037,7 +1127,7 @@ class PlaywrightBrowser:
                     raise
             return {"tab_id": new_id, "message": f"Created tab {new_id} and made it active"}
 
-        return await self._act(session_name, run)
+        return await self._act(session_name, run, tool="new_tab")
 
     async def switch_tab(self, tab_id: str, session_name: Optional[str] = None) -> dict[str, Any]:
         """Make ``tab_id`` the active tab."""
@@ -1053,7 +1143,7 @@ class PlaywrightBrowser:
                 logger.warning("bring_to_front failed for tab %s: %s", tab_id, type(e).__name__)
             return {"tab_id": tab_id, "url": page.url}
 
-        return await self._act(session_name, run)
+        return await self._act(session_name, run, tool="switch_tab")
 
     async def close_tab(self, tab_id: Optional[str] = None, session_name: Optional[str] = None) -> dict[str, Any]:
         """Close ``tab_id`` (default: the active tab)."""
@@ -1070,7 +1160,7 @@ class PlaywrightBrowser:
             session.untrack(page)
             return {"closed_tab_id": closing, "active_tab_id": session.active_tab_id}
 
-        return await self._act(session_name, run)
+        return await self._act(session_name, run, tool=None)
 
     async def list_tabs(self, session_name: Optional[str] = None) -> dict[str, Any]:
         """List the session's tabs."""
@@ -1085,7 +1175,7 @@ class PlaywrightBrowser:
                     tabs[tid] = {"error": str(e)}
             return {"tabs": tabs}
 
-        return await self._act(session_name, run)
+        return await self._act(session_name, run, tool="list_tabs")
 
     # -- cookies
 
@@ -1097,7 +1187,7 @@ class PlaywrightBrowser:
             cookies = await (session.context.cookies(urls) if urls else session.context.cookies())
             return {"cookies": cookies}
 
-        return await self._act(session_name, run)
+        return await self._act(session_name, run, tool="get_cookies")
 
     async def set_cookies(self, cookies: list[dict[str, Any]], session_name: Optional[str] = None) -> dict[str, Any]:
         """Add cookies to the session."""
@@ -1109,7 +1199,7 @@ class PlaywrightBrowser:
             await session.context.add_cookies(cookies)  # type: ignore[arg-type]
             return {"message": f"Set {len(cookies)} cookies"}
 
-        return await self._act(session_name, run)
+        return await self._act(session_name, run, tool="set_cookies")
 
     # -- network and CDP
 
@@ -1132,7 +1222,7 @@ class PlaywrightBrowser:
                 return network.read(pattern, self.max_content_chars)
             return await network.stop(pattern, self.max_content_chars)
 
-        return await self._act(session_name, run)
+        return await self._act(session_name, run, tool="network_intercept")
 
     async def execute_cdp(
         self, method: str, params: Optional[dict[str, Any]] = None, session_name: Optional[str] = None
@@ -1148,4 +1238,4 @@ class PlaywrightBrowser:
                 await _best_effort("detach a CDP session", lambda: asyncio.wait_for(cdp.detach(), 5))
             return _serialised_result(result, self.max_content_chars)
 
-        return await self._act(session_name, run)
+        return await self._act(session_name, run, tool="execute_cdp")
