@@ -51,12 +51,15 @@ The invoker is your code: a function that sends one turn's `payload` to the agen
 safe to call concurrently.
 
 ```typescript
-const invoker = async ({ payload, sessionId }) => ({ agentOutput: await callMyAgent(payload, sessionId) })
+import type { AgentInvoker } from 'bedrock-agentcore/evaluation'
+
+const invoker: AgentInvoker = async ({ payload, sessionId }) => ({ agentOutput: await callMyAgent(payload, sessionId) })
 ```
 
 ## Run a dataset
 
-**On demand** — `OnDemandEvaluationDatasetRunner.run` invokes every scenario, waits `evaluationDelaySeconds` (default 180) for spans to arrive, then evaluates each session with `Evaluate`. Results are per scenario; an agent failure marks
+**On demand** — `OnDemandEvaluationDatasetRunner.run` invokes every scenario, waits `evaluationDelaySeconds` for spans
+to arrive (default 180), then evaluates each session with `Evaluate`. Results are per scenario; an agent failure marks
 only that scenario `FAILED`.
 
 ```typescript

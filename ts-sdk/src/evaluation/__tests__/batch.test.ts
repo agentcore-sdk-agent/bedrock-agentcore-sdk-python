@@ -122,6 +122,32 @@ describe('BatchEvaluationRunner.runDatasetEvaluation', () => {
     expect((startParams().evaluationMetadata as { sessionMetadata: unknown[] }).sessionMetadata).toHaveLength(1)
   })
 
+  it('lists sessions and failures in dataset order when runs finish out of order', async () => {
+    const caller = new FakeCaller({ StartBatchEvaluation: [STARTED], GetBatchEvaluation: [DONE] })
+    const runner = new BatchEvaluationRunner({ awsCaller: caller, clock: new FakeClock(), random })
+    const delays: Record<string, number> = { slow: 30, fail1: 20, fast: 0, fail2: 0 }
+    const outOfOrder: AgentInvoker = async ({ payload }) => {
+      await new Promise((resolve) => setTimeout(resolve, delays[payload as string]))
+      if (String(payload).startsWith('fail')) throw new Error(String(payload))
+      return { agentOutput: 'ok' }
+    }
+    const scenarios = ['slow', 'fail1', 'fast', 'fail2'].map((id) => scenario(id, id))
+
+    const result = await runner.runDatasetEvaluation(
+      { ...CONFIG, maxConcurrentScenarios: 4 },
+      { scenarios },
+      outOfOrder
+    )
+
+    const params = caller.calls[0]!.params as {
+      dataSourceConfig: { cloudWatchLogs: { filterConfig: { sessionIds: string[] } } }
+      evaluationMetadata: { sessionMetadata: { testScenarioId: string }[] }
+    }
+    expect(params.dataSourceConfig.cloudWatchLogs.filterConfig.sessionIds).toStrictEqual(['slow-u', 'fast-u'])
+    expect(params.evaluationMetadata.sessionMetadata.map((s) => s.testScenarioId)).toStrictEqual(['slow', 'fast'])
+    expect(result.agentInvocationFailures.map((f) => f.scenarioId)).toStrictEqual(['fail1', 'fail2'])
+  })
+
   it('raises AllScenariosFailed without calling the service when every run fails', async () => {
     const { caller, run } = setup()
 

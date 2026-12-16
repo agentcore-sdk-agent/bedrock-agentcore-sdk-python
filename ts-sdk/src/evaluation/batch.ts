@@ -90,7 +90,8 @@ export class BatchEvaluationRunner {
    * @param invoker - Invokes the agent under evaluation
    * @returns The final batch evaluation, with the scenarios whose invocation failed
    * @throws EvaluationError `InvalidConfig` or `Unsupported` (a simulated scenario) before any call;
-   *   `AllScenariosFailed`, `InvalidResponse`, `UnknownStatus` or `Timeout` afterwards
+   *   `AllScenariosFailed`, `InvalidResponse`, `UnknownStatus`, `Timeout` or a `ServiceError` from the service calls
+   *   afterwards
    */
   async runDatasetEvaluation(
     config: BatchEvaluationRunConfig,
@@ -141,7 +142,10 @@ export class BatchEvaluationRunner {
         return batchResult(batchEvaluationId, batchEvaluationArn, poll, agentInvocationFailures)
       }
       if (!(BATCH_RUNNER.runningStatuses as readonly unknown[]).includes(status)) {
-        throw new EvaluationError('UnknownStatus', `Batch evaluation ${batchEvaluationId} has unknown status ${status}`)
+        throw new EvaluationError(
+          'UnknownStatus',
+          `Batch evaluation ${batchEvaluationId} has unknown status ${status ?? '(none)'}`
+        )
       }
       await this._clock.sleep(settings.pollingIntervalSeconds)
     }
@@ -274,7 +278,7 @@ function startRequest(
     ...(config.description !== undefined && { description: config.description }),
     ...(config.kmsKeyArn !== undefined && { kmsKeyArn: config.kmsKeyArn }),
     ...(config.tags && Object.keys(config.tags).length > 0 && { tags: config.tags }),
-  } as StartBatchEvaluationRequest
+  }
 }
 
 function inlineGroundTruth(scenario: PredefinedScenario): Record<string, unknown> | undefined {
