@@ -125,23 +125,27 @@ replace them.
 
 - R12. Closing a session MUST close the Playwright browser and then call `BrowserClient.stop()`. Each
   step is best-effort; the session is always removed from the registry (R8), even if a step failed.
-- R13. Before each action, if the CDP connection has dropped, reconnect once to the same AgentCore
-  session and rebuild the tab list from `context.pages`. If that fails, return an error telling the
-  model to create a new session. A session MUST NOT be replaced silently. After reconnecting:
-  - Tabs MUST keep their ids, matched by CDP target id (R14). A page with an unknown or unreadable
-    target id gets the next `tab_<n>`. A tab whose target is gone is removed.
-  - The active tab MUST stay active if its target still exists. Otherwise R14 picks the new active
-    tab, and that action's success payload gets
-    `notice: "Active tab <old> closed during reconnect; now <new>"`.
+- R13. There is no reconnect. Before each action, if the session's CDP connection has dropped:
+  - close the session as R12 does (best-effort browser close, then `BrowserClient.stop()`, and
+    remove it from the registry), so the AgentCore session doesn't keep running
+  - return `Error: Session '<name>' lost its connection to the browser and was closed. Create a new
+    session with init_browser_session.` For the default session, say instead that the next call
+    starts a new default session.
+  - the session MUST NOT be replaced in the same call; the model always gets this error first. After
+    that, the default session is created again on first use (R9).
+
+  A drop during an action fails that action with Playwright's error; the next action reports the
+  closed session as above.
 - R14. Tab tracking:
   - Pages opened by the site or by CDP (`context.on("page")`) are added as tabs and don't become
     active.
   - Pages that close for any reason (`page.on("close")`) are removed. If the active tab closed, the
     newest remaining tab becomes active. If none remain, the next action opens a new `"main"` page.
   - Generated tab ids are `tab_<n>`, with `n` strictly increasing per session.
-  - When a tab is added (`main`, `new_tab`, pop-ups), record its CDP target id: open
-    `context.new_cdp_session(page)`, read `targetInfo.targetId` from `Target.getTargetInfo`, then
-    detach. If that fails, log it and keep the tab without a target id.
+  - When a tab is added (`main`, `new_tab`, pop-ups), open `context.new_cdp_session(page)` and keep
+    it for the tab's lifetime; R21 uses it. A session attached after a page is stuck can't reach the
+    page, so it MUST be opened when the tab is added. If that fails, log it and keep the tab without
+    one.
 
 **Lifecycle**
 
@@ -174,8 +178,9 @@ replace them.
   and `close_tab` MUST run under `asyncio.wait_for(..., action_timeout_seconds)`; `None` means no
   limit. The limit covers the whole action, including waiting for the session lock. On timeout:
   - the session lock is released (the cancelled action leaves its `async with`)
-  - send `Runtime.terminateExecution` to the active tab through a new CDP session, best-effort and
-    limited to 5 s, then detach; this stops a script that keeps the page's main thread busy
+  - send `Runtime.terminateExecution` to the active tab through its kept CDP session (R14),
+    best-effort and limited to 5 s in total; this stops a script that keeps the page's main thread
+    busy. A tab without a kept session is skipped (a new session can't reach a stuck page).
   - return `Error: <tool> timed out after <n> s; the page may be unresponsive. Try close_tab or
     close_browser_session.`
   - the timeout MUST NOT close the tab or the session
@@ -262,8 +267,7 @@ other exception: `Error: <exception text>`.
   throws for service-worker requests and early navigations, and that MUST NOT lose the entry.
 - `started_at` (ISO 8601) and `duration_ms`: wall-clock time from when the route handler (or, for a
   redirect hop, the `request` event) saw the request to its completion event.
-- `failure`: `request.failure` for network failures, `"connection lost"` (reconnect) or
-  `"in flight at stop"`; otherwise `null`. An HTTP 4xx/5xx has a `status` and `failure: null`.
+- `failure`: `request.failure` for network failures, or `"in flight at stop"`; otherwise `null`. An HTTP 4xx/5xx has a `status` and `failure: null`.
 - Headers MUST NOT be recorded. They MAY be read internally to decide body handling.
 
 **Bodies (`capture_bodies=True`)**
@@ -291,12 +295,7 @@ other exception: `Error: <exception text>`.
   `remaining`. It MUST return at least one entry if any exist, even if that exceeds the budget;
   that entry's bodies are cut per R20 first.
 - `stop` returns what fits the same way, then discards the rest and adds it to `dropped`.
-- Closing a session discards its buffers.
-
-**Reconnect (R13)**
-
-Requests that were in flight become entries with `failure: "connection lost"`. Active patterns are
-registered again on the new connection and keep their buffers.
+- Closing a session discards its buffers, including when a dropped connection closes it (R13).
 
 **Implementation**
 
@@ -380,14 +379,14 @@ timing.
   - pages closed externally are removed and the active tab moves
   - closing the last tab → error
   - after all pages close, the next action opens a new `main` page
-- T7. Reconnect (R13): succeeds without a new session and rebuilds the tabs from `context.pages`;
-  is tried once; a failed reconnect → an error telling the model to create a new session, with no
-  replacement session. Tab ids survive:
-  - a custom tab `search` that was active keeps its id and stays active
-  - a page that disappeared during the reconnect is removed; if it was active, the newest tab becomes
-    active and the payload has the `notice`
-  - a new page gets the next `tab_<n>`; a page whose target id can't be read gets one too
-  - a failing `Target.getTargetInfo` when a tab is added doesn't fail the action
+- T7. Dropped connection (R13):
+  - the next action returns the R13 error, closes the browser, calls `BrowserClient.stop()` and
+    removes the session; `connect_over_cdp` is not called again
+  - named session: later calls get "not found"; default session: the call after the error starts a
+    new AgentCore session
+  - a drop during an action fails that action; the next action reports the closed session
+  - `network_intercept` buffers are discarded with the session
+  - a failing `new_cdp_session` when a tab is added doesn't fail the action
 - T8. Navigation:
   - all four tools wait for `networkidle`; a timeout → error
   - `back`/`forward` succeed when `go_back`/`go_forward` return `None` (no history, and
@@ -425,8 +424,6 @@ timing.
   - an unreadable body (redirect, failed request) gives `null` and the entry is kept
   - entries completing during a `read` are neither lost nor returned twice
   - `read` with nothing active returns `{captures: {}}`; `start` without `pattern` gives the §6 error
-  - reconnect keeps buffers, re-registers patterns and records in-flight requests as
-    `failure: "connection lost"`
 - T12. `execute_cdp`: sends any method; detaches after success and when `send` raises.
 - T13. Naming and subsets:
   - the default 22 names
@@ -454,8 +451,9 @@ timing.
   - an action whose mocked Playwright call never returns fails after `action_timeout_seconds` with
     the R21 message
   - the session lock is released: the next call on that session runs
-  - `Runtime.terminateExecution` is sent to the active tab; a failing or hanging send doesn't change
-    the result or exceed its 5 s limit
+  - `Runtime.terminateExecution` is sent to the active tab through its kept CDP session; a failing or
+    hanging send doesn't change the result or exceed its 5 s limit; a tab without a kept session is
+    skipped
   - the tab and the session stay open
   - `init_browser_session`, `list_browser_sessions`, `close_browser_session` and `close_tab` aren't
     limited; `action_timeout_seconds=None` disables the limit
