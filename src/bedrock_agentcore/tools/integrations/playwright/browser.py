@@ -203,14 +203,12 @@ class _NetworkRecorder:
         self.pending: dict["Request", _Record] = {}
         self._completed: OrderedDict["Request", list[str]] = OrderedDict()
 
-    async def attach(self, context: "BrowserContext") -> None:
+    def attach(self, context: "BrowserContext") -> None:
         self._context = context
         context.on("request", self._on_request)
         context.on("response", self._on_response)
         context.on("requestfinished", self._on_finished)
         context.on("requestfailed", self._on_failed)
-        for capture in self.captures.values():
-            await context.route(capture.pattern, capture.handler)
 
     def _handler(self, pattern: str) -> Callable[..., Awaitable[None]]:
         async def handle(route: Any, request: "Request") -> None:
@@ -292,7 +290,7 @@ class _NetworkRecorder:
         if any(self.captures[p].capture_bodies for p in record.patterns if p in self.captures):
             bodies = await self._read_bodies(request, response, failure)
         if self.pending.pop(request, None) is None:
-            return  # already returned by stop or a reconnect while the bodies were read
+            return  # returned by stop, or discarded with the session, while the bodies were read
         self._completed[request] = record.patterns
         if len(self._completed) > _REMEMBERED_REQUESTS:
             self._completed.popitem(last=False)
@@ -333,9 +331,6 @@ class _NetworkRecorder:
                 record.patterns.remove(pattern)
             if not record.patterns:
                 del self.pending[request]
-
-    def connection_lost(self) -> None:
-        self._close_pending("connection lost")
 
     def _pending_count(self, pattern: str) -> int:
         return sum(1 for record in self.pending.values() if pattern in record.patterns)
@@ -458,12 +453,7 @@ class _Session:
         self.lock = asyncio.Lock()
         self.closed = False
         self.network = _NetworkRecorder(self)
-        self.target_ids: dict["Page", str] = {}
         self.cdp_sessions: dict["Page", "CDPSession"] = {}
-        self.recording: dict["Page", asyncio.Future[Optional[str]]] = {}
-        self.saved_tabs: list[tuple[str, str]] = []  # (tab id, target id) after the last action
-        self.saved_active: Optional[str] = None
-        self.notice: Optional[str] = None
         self._tab_counter = 0
 
     def tab_id_of(self, page: "Page") -> Optional[str]:
@@ -497,61 +487,30 @@ class _Session:
         if tab_id is None:
             return
         del self.tabs[tab_id]
-        self.target_ids.pop(page, None)
         self.cdp_sessions.pop(page, None)
-        self.recording.pop(page, None)
         if self.active_tab_id == tab_id:
             self.active_tab_id = next(reversed(self.tabs), None)
 
-    async def record_target(self, page: "Page") -> Optional[str]:
-        """Read the tab's CDP target id once, however many callers wait for it."""
-        task = self.recording.get(page)
-        if task is None:
-            task = self.recording[page] = asyncio.ensure_future(self._read_target(page))
-        return await asyncio.shield(task)
-
-    async def _read_target(self, page: "Page") -> Optional[str]:
-        """Read the tab's CDP target id (R14), keeping the CDP session to interrupt the tab later (R21)."""
+    async def open_cdp_session(self, page: "Page") -> None:
+        """Keep a CDP session for the tab (R14): one attached after the page is stuck can't reach it."""
         assert self.context is not None
         try:
             cdp = await asyncio.wait_for(self.context.new_cdp_session(page), _CDP_TIMEOUT_SECONDS)
-            info = await asyncio.wait_for(cdp.send("Target.getTargetInfo"), _CDP_TIMEOUT_SECONDS)
-            target_id: str = info["targetInfo"]["targetId"]
         except Exception as e:
-            logger.warning("Failed to read the CDP target id of a tab in session %s: %s", self.name, type(e).__name__)
-            return None
-        self.target_ids[page] = target_id
-        self.cdp_sessions[page] = cdp
-        tab_id = self.tab_id_of(page)
-        if tab_id is not None and all(tid != tab_id for tid, _ in self.saved_tabs):
-            # Recorded after its action saved the tabs; only add it, as other pages may be closing in a drop.
-            self.saved_tabs.append((tab_id, target_id))
-        return target_id
-
-    def save_tabs(self) -> None:
-        """Remember tab ids by target id; pages already report ``close`` while a dropped connection still looks up."""
-        if self.browser is not None and self.browser.is_connected():
-            self.saved_tabs = [(tid, self.target_ids[p]) for tid, p in self.tabs.items() if p in self.target_ids]
-            self.saved_active = self.active_tab_id
+            logger.warning("Failed to open a CDP session for a tab in session %s: %s", self.name, type(e).__name__)
+            return
+        if self.tab_id_of(page) is not None:  # not closed meanwhile
+            self.cdp_sessions[page] = cdp
 
     async def interrupt(self) -> None:
-        """Best-effort ``Runtime.terminateExecution`` on the active tab, limited to 5 s (R21)."""
+        """Best-effort ``Runtime.terminateExecution`` on the active tab's kept CDP session, within 5 s (R21)."""
         page = self.tabs.get(self.active_tab_id or "")
-        if page is None or self.context is None or self.closed:
+        cdp = self.cdp_sessions.get(page) if page is not None else None
+        if cdp is None or self.closed:  # a session opened now couldn't reach a stuck page
             return
-        context, kept = self.context, self.cdp_sessions.get(page)
-
-        async def terminate() -> None:
-            # A CDP session attached after the page hung can't reach it, so prefer the one kept from R14.
-            cdp = kept or await context.new_cdp_session(page)
-            try:
-                await cdp.send("Runtime.terminateExecution")
-            finally:
-                if cdp is not kept:
-                    await _best_effort("detach a CDP session", lambda: asyncio.wait_for(cdp.detach(), 5))
-
         await _best_effort(
-            "stop the script of the active tab", lambda: asyncio.wait_for(terminate(), _CDP_TIMEOUT_SECONDS)
+            "stop the script of the active tab",
+            lambda: asyncio.wait_for(cdp.send("Runtime.terminateExecution"), _CDP_TIMEOUT_SECONDS),
         )
 
     async def connect(self, playwright: "Playwright") -> None:
@@ -569,58 +528,37 @@ class _Session:
             raise RuntimeError("The AgentCore browser session has no browser context")
         context = browser.contexts[0]
         self.context = context
-        self.tabs, self.active_tab_id = {}, None
-        self.target_ids, self.cdp_sessions, self.recording = {}, {}, {}
         pages = list(context.pages) or [await context.new_page()]
-        saved = {target_id: tab_id for tab_id, target_id in self.saved_tabs}
-        matched: dict[str, "Page"] = {}
         for page in pages:
-            target_id = await self.record_target(page)
-            if target_id in saved:
-                matched[saved[target_id]] = page
-        for tab_id, _ in self.saved_tabs:  # tabs keep their ids and order across a reconnect (R13)
-            if tab_id in matched:
-                self.track(matched[tab_id], tab_id)
-        for page in pages:
-            self.track(page, "main" if not self.saved_tabs and not self.tabs else None)
-        previous = self.saved_active
-        if previous is None:
-            self.active_tab_id = "main" if "main" in self.tabs else next(reversed(self.tabs))
-        elif previous in self.tabs:
-            self.active_tab_id = previous
-        else:
-            self.active_tab_id = next(reversed(self.tabs))
-            self.notice = f"Active tab {previous} closed during reconnect; now {self.active_tab_id}"
+            self.track(page, "main" if not self.tabs else None)
+            await self.open_cdp_session(page)
+        self.active_tab_id = "main"
 
         def on_page(page: "Page") -> None:
             self.track(page)
 
-        async def record(page: "Page") -> None:
-            await self.record_target(page)
+        async def on_page_cdp(page: "Page") -> None:
+            await self.open_cdp_session(page)
 
         context.on("page", on_page)  # synchronous, so the tab exists before new_page() returns
-        context.on("page", record)
-        await self.network.attach(context)
+        context.on("page", on_page_cdp)
+        self.network.attach(context)
 
-    async def ensure_connected(self, playwright: "Playwright") -> None:
-        """Reconnect once to the same AgentCore session if the CDP connection dropped (R13)."""
-        if self.browser is not None and self.browser.is_connected():
-            return
-        self.network.connection_lost()
-        try:
-            await self.connect(playwright)
-        except Exception as e:
-            raise RuntimeError(
-                f"Browser session '{self.name}' lost its connection and could not reconnect "
-                f"({type(e).__name__}). Close it with close_browser_session and create a new session."
-            ) from e
+    def connected(self) -> bool:
+        return self.browser is not None and self.browser.is_connected()
+
+    def lost_connection_error(self) -> RuntimeError:
+        next_step = (
+            "The next call starts a new default session."
+            if self.name == DEFAULT_SESSION
+            else "Create a new session with init_browser_session."
+        )
+        return RuntimeError(f"Session '{self.name}' lost its connection to the browser and was closed. {next_step}")
 
     async def active_page(self) -> "Page":
         if not self.tabs:
             assert self.context is not None
-            page = await self.context.new_page()
-            self.track(page, "main", activate=True)
-            await self.record_target(page)
+            self.track(await self.context.new_page(), "main", activate=True)
         if self.active_tab_id not in self.tabs:
             self.active_tab_id = next(reversed(self.tabs))
         return self.tabs[self.active_tab_id]
@@ -878,16 +816,12 @@ class PlaywrightBrowser:
             async with session.lock:
                 if session.closed:
                     raise RuntimeError(f"Session '{session.name}' was closed")
-                try:
-                    await session.ensure_connected(await self._state.get_playwright())
-                    if not session.tabs:  # R14: after every tab closed, the next action opens a new main page
-                        await session.active_page()
-                    payload = await action(session)
-                finally:
-                    session.save_tabs()
-                if session.notice:
-                    payload["notice"], session.notice = session.notice, None
-                return payload
+                if not session.connected():  # R13: no reconnect; stop the AgentCore session
+                    await _shielded(self._discard(session))
+                    raise session.lost_connection_error()
+                if not session.tabs:  # R14: after every tab closed, the next action opens a new main page
+                    await session.active_page()
+                return await action(session)
 
         async def limited() -> dict[str, Any]:
             timeout = self.action_timeout_seconds if tool else None
@@ -959,17 +893,22 @@ class PlaywrightBrowser:
             if session is None:
                 return
             async with session.lock:  # still registered while waiting, so close() can find it
-                async with state.registry_lock:
-                    if state.sessions.get(name) is not session:
-                        return
-                    del state.sessions[name]
-                try:
-                    await session.close()
-                finally:
-                    await asyncio.to_thread(_stop_client, session)
+                await self._discard(session)
 
         await self._on_loop(_shielded(run()))
         return {"message": f"Closed session {name}"}
+
+    async def _discard(self, session: _Session) -> None:
+        """Close ``session`` as R12 does: browser, then ``BrowserClient.stop()``; always unregistered."""
+        state = self._state
+        async with state.registry_lock:
+            if state.sessions.get(session.name) is not session:
+                return
+            del state.sessions[session.name]
+        try:
+            await session.close()
+        finally:
+            await asyncio.to_thread(_stop_client, session)
 
     async def stop_session(self, session_name: Optional[str] = None) -> None:
         """Close one session; ``None`` closes the default session."""
@@ -1164,7 +1103,6 @@ class PlaywrightBrowser:
             previous = session.active_tab_id
             page = await session.context.new_page()
             new_id = session.track(page, tab_id, activate=True)
-            await session.record_target(page)  # so a drop right after this call keeps the id
             if url:
                 try:
                     await self._goto(page, url)

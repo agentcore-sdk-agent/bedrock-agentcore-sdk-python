@@ -57,9 +57,10 @@ browser.stop_session()` stops one, and `browser.get_client()` returns the underl
 
 Each session starts with a tab named `main`. `new_tab` opens a tab and makes it active;
 `switch_tab`, `close_tab` and `list_tabs` manage them. Pages opened by the site (pop-ups,
-`target=_blank` links) appear as new tabs but don't become active. If the CDP connection drops,
-the next action reconnects once to the same AgentCore session. Tabs keep their ids and the active
-tab stays active; if the active tab was lost, the result says which tab is active now (`notice`).
+`target=_blank` links) appear as new tabs but don't become active. There is no reconnect: if a
+session's connection to the browser drops, the next action closes that session (stopping the
+AgentCore session) and returns an error. For the default session, the call after that starts a new
+default session; a named session has to be created again with `init_browser_session`.
 
 Every action except `init_browser_session`, `list_browser_sessions`, `close_browser_session` and
 `close_tab` fails after `action_timeout_seconds`, for example when a script keeps the page busy. The

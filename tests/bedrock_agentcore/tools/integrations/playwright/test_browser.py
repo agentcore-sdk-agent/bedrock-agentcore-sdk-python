@@ -345,101 +345,74 @@ async def test_list_tabs_per_tab_errors(fake, driver):
     assert tabs["main"]["active"] is False
 
 
-# ---------------------------------------------------------------- T7: reconnect
+# ---------------------------------------------------------------- T7: dropped connection
 
 
-async def drop_connection(fake, driver, *target_ids):
-    """Like Playwright: every page reports ``close`` before the browser disconnects."""
-    for old in list(fake.browsers[-1].contexts[0].pages):
-        await on_loop(driver, old.close())
-    fake.browsers[-1].connected = False
-    context = FakeContext(page_count=len(target_ids))
-    for new, target_id in zip(context.pages, target_ids, strict=True):
-        new.target_id = target_id
-    fake.next_browsers = [FakeBrowser(context)]
-    return context
+LOST_DEFAULT = (
+    "Session 'default' lost its connection to the browser and was closed. The next call starts a new default session."
+)
 
 
-async def test_reconnect_rebuilds_tabs_without_new_session(fake, driver):
-    await driver.new_tab("extra")
-    context = await drop_connection(fake, driver, "unknown-1", "unknown-2")
-    result = await driver.navigate("https://example.com")
-    assert len(fake.clients) == 1
-    assert fake.playwright.chromium.connect_over_cdp.await_count == 2
-    s = session(driver)
-    assert s.context is context
-    assert list(s.tabs) == ["tab_2", "tab_3"]
-    assert (s.active_tab_id, result["notice"]) == ("tab_3", "Active tab extra closed during reconnect; now tab_3")
-
-
-async def test_reconnect_keeps_tab_ids_and_the_active_tab(fake, driver):
-    await driver.new_tab("search")
-    await driver.new_tab("docs")
-    await driver.switch_tab("search")
-    targets = {tab_id: p.target_id for tab_id, p in session(driver).tabs.items()}
-    context = await drop_connection(fake, driver, "brand-new", targets["search"], targets["main"])
-    result = await driver.get_text()
-    s = session(driver)
-    assert list(s.tabs) == ["main", "search", "tab_3"]  # docs is gone; the new page gets the next id
-    assert s.tabs["search"] is context.pages[1] and s.tabs["tab_3"] is context.pages[0]
-    assert s.active_tab_id == "search" and "notice" not in result
-    context.pages[1].text_content.assert_awaited_once()
-
-
-async def test_tab_from_new_tab_without_url_survives_a_reconnect(fake, driver):
-    await driver.new_tab("search")  # the connection drops right after
-    targets = [p.target_id for p in session(driver).tabs.values()]
-    await drop_connection(fake, driver, *targets)
-    result = await driver.get_text()
-    assert list(session(driver).tabs) == ["main", "search"]
-    assert session(driver).active_tab_id == "search" and "notice" not in result
-
-
-async def test_reconnect_without_the_active_tab_adds_a_notice_once(fake, driver):
-    await driver.new_tab("search")
-    await drop_connection(fake, driver, page(driver).target_id)
-    result = await driver.get_text()
-    assert result["notice"] == "Active tab search closed during reconnect; now main"
-    assert session(driver).active_tab_id == "main"
-    assert "notice" not in await driver.get_text()
-
-
-async def test_unreadable_target_ids(fake, driver, caplog):
+async def test_drop_closes_the_default_session_and_the_next_call_starts_a_new_one(fake, driver):
     await driver.get_text()
-    live = fake.browsers[0].contexts[0]
-    live.target_info.side_effect = RuntimeError("cdp")
-    assert (await driver.new_tab("search"))["tab_id"] == "search"  # recording failed but the action didn't
-    await on_loop(driver, asyncio.sleep(0))
-    assert page(driver, "search") not in session(driver).target_ids
-    assert "Failed to read the CDP target id" in caplog.text
-    context = await drop_connection(fake, driver, page(driver).target_id, "unreadable")
-    context.target_info.side_effect = (
-        lambda p: {} if p.target_id == "unreadable" else {"targetInfo": {"targetId": p.target_id}}
+    fake.browsers[0].connected = False
+    with pytest.raises(RuntimeError) as e:
+        await driver.navigate("https://example.com")
+    assert str(e.value) == LOST_DEFAULT
+    assert fake.events == [("browser_close", fake.browsers[0]), ("stop", fake.clients[0])]
+    assert fake.clients[0].stopped and driver._state.sessions == {}
+    assert fake.playwright.chromium.connect_over_cdp.await_count == 1  # no reconnect, no replacement
+    await driver.navigate("https://example.com")
+    assert len(fake.clients) == 2 and fake.playwright.chromium.connect_over_cdp.await_count == 2
+
+
+async def test_drop_closes_a_named_session_and_later_calls_get_not_found(fake, driver):
+    await driver.init_browser_session("named-session", "n")
+    fake.browsers[0].connected = False
+    with pytest.raises(RuntimeError) as e:
+        await driver.get_text(session_name="named-session")
+    assert str(e.value) == (
+        "Session 'named-session' lost its connection to the browser and was closed. "
+        "Create a new session with init_browser_session."
     )
-    await driver.get_text()
-    assert list(session(driver).tabs) == ["main", "tab_2"]
-
-
-async def test_failed_reconnect_is_tried_once_and_not_replaced(fake, driver):
-    await driver.get_text()
-    fake.browsers[0].connected = False
-    fake.next_browsers = [ConnectionError("refused")]
-    with pytest.raises(RuntimeError, match="create a new session"):
-        await driver.get_text()
-    assert fake.playwright.chromium.connect_over_cdp.await_count == 2
+    assert fake.clients[0].stopped
+    with pytest.raises(ValueError, match="not found"):
+        await driver.get_text(session_name="named-session")
     assert len(fake.clients) == 1
-    assert list(driver._state.sessions) == ["default"]
 
 
-async def test_partial_reconnect_is_not_treated_as_connected(fake, driver):
+async def test_drop_during_an_action_fails_it_and_the_next_action_reports_it(fake, driver):
     await driver.get_text()
-    fake.browsers[0].connected = False
-    fake.next_browsers = [FakeBrowser(contexts=[]), FakeBrowser(FakeContext())]
-    with pytest.raises(RuntimeError, match="create a new session"):
+
+    async def drop(*_args):
+        fake.browsers[0].connected = False
+        raise RuntimeError("Target page, context or browser has been closed")
+
+    page(driver).text_content.side_effect = drop
+    with pytest.raises(RuntimeError, match="has been closed"):
         await driver.get_text()
-    assert fake.browsers[1].close.await_count == 1
+    with pytest.raises(RuntimeError) as e:
+        await driver.get_text()
+    assert str(e.value) == LOST_DEFAULT and fake.clients[0].stopped
+
+
+async def test_failing_cdp_session_when_a_tab_is_added_does_not_fail_the_action(fake, driver, caplog):
     await driver.get_text()
-    assert fake.playwright.chromium.connect_over_cdp.await_count == 3
+    fake.browsers[0].contexts[0].new_cdp_session.side_effect = RuntimeError("cdp")
+    assert (await driver.new_tab("search"))["tab_id"] == "search"
+    await on_loop(driver, asyncio.sleep(0))  # the page handler opens it in its own task
+    assert page(driver, "search") not in session(driver).cdp_sessions
+    assert "Failed to open a CDP session" in caplog.text
+
+
+async def test_every_tab_keeps_a_cdp_session(fake, driver):
+    await driver.new_tab("search")
+    popup = await on_loop(driver, fake.browsers[0].contexts[0].open_popup())
+    await on_loop(driver, asyncio.sleep(0))
+    s = session(driver)
+    assert set(s.cdp_sessions) == {page(driver), page(driver, "search"), popup}
+    await on_loop(driver, popup.close())
+    assert popup not in s.cdp_sessions
 
 
 # ---------------------------------------------------------------- T17: timeouts
@@ -492,16 +465,15 @@ async def test_wait_for_the_session_lock_counts_towards_the_timeout(fake, timed)
     holder.result(5)
 
 
-async def test_tab_without_kept_cdp_session_is_interrupted_through_a_new_one(fake, timed):
+async def test_tab_without_kept_cdp_session_is_skipped(fake, timed):
     await timed.get_text()
-    s = session(timed)
-    s.cdp_sessions.clear()
+    session(timed).cdp_sessions.clear()
     page(timed).text_content.side_effect = hang
     context = fake.browsers[0].contexts[0]
+    opened = context.new_cdp_session.await_count
     with pytest.raises(RuntimeError, match="get_text timed out"):
         await timed.get_text()
-    assert context.cdp_calls == [(page(timed), "Runtime.terminateExecution")]
-    context.cdp.detach.assert_awaited_once()
+    assert context.cdp_calls == [] and context.new_cdp_session.await_count == opened
 
 
 @pytest.mark.parametrize("failure", [RuntimeError("cdp"), "hang"])

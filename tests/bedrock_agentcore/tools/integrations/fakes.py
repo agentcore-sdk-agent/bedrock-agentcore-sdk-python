@@ -34,7 +34,6 @@ class FakePage(Emitter):
     def __init__(self, context, url="about:blank"):
         super().__init__()
         self.id = next(_page_ids)
-        self.target_id = f"target-{self.id}"
         self.context = context
         self.url = url
         self.closed = False
@@ -73,15 +72,13 @@ class FakeCDPSession:
 
 
 class PageCDPSession:
-    """Answers ``Target.getTargetInfo`` via ``context.target_info``; other calls go to ``context.cdp``."""
+    """A CDP session for one page; calls go to ``context.cdp`` and are logged in ``context.cdp_calls``."""
 
     def __init__(self, context, page):
         self.context = context
         self.page = page
 
     async def send(self, method, *params):
-        if method == "Target.getTargetInfo":
-            return await self.context.target_info(self.page)
         self.context.cdp_calls.append((self.page, method))
         return await self.context.cdp.send(method, *params)
 
@@ -101,7 +98,6 @@ class FakeContext(Emitter):
         self.unroute = AsyncMock(side_effect=lambda pattern, handler: self.routes.remove((pattern, handler)))
         self.cdp = FakeCDPSession()
         self.cdp_calls = []
-        self.target_info = AsyncMock(side_effect=lambda page: {"targetInfo": {"targetId": page.target_id}})
         self.new_cdp_session = AsyncMock(side_effect=lambda page: PageCDPSession(self, page))
 
     async def _new_page(self):

@@ -5,7 +5,7 @@ import pytest
 
 from bedrock_agentcore.tools.integrations.playwright.browser import PlaywrightBrowser
 
-from ..fakes import FakeBrowser, FakeContext, FakeRequest, FakeResponse, FakeRoute
+from ..fakes import FakeRequest, FakeResponse, FakeRoute
 
 API = "**/api/**"
 
@@ -371,25 +371,15 @@ async def _set(event):
     event.set()
 
 
-async def test_reconnect_keeps_buffers_and_reregisters_patterns(fake, started):
+async def test_dropped_connection_discards_buffers(fake, started):
     driver = started
-    done = FakeRequest(url="https://example.com/api/done")
-    await record(driver, done)
-    in_flight = FakeRequest(url="https://example.com/api/in-flight")
-    await on_loop(driver, hit(context_of(driver), in_flight))
+    await record(driver, FakeRequest())
+    network = driver._state.sessions["default"].network
     fake.browsers[0].connected = False
-    fake.next_browsers = [FakeBrowser(FakeContext())]
-    info = (await read(driver))["captures"][API]
-    new_context = fake.browsers[1].contexts[0]
-    assert [pattern for pattern, _ in new_context.routes] == [API]
-    assert [(e["url"].rsplit("/", 1)[1], e["failure"]) for e in info["requests"]] == [
-        ("done", None),
-        ("in-flight", "connection lost"),
-    ]
-    assert info["pending"] == 0
-    after = FakeRequest()
-    await record(driver, after)
-    assert len((await read(driver))["captures"][API]["requests"]) == 1
+    with pytest.raises(RuntimeError, match="lost its connection"):
+        await read(driver)
+    assert (network.captures, network.pending) == ({}, {})
+    assert (await read(driver)) == {"captures": {}}  # a new default session records nothing
 
 
 async def test_closing_session_discards_buffers(fake, started):
