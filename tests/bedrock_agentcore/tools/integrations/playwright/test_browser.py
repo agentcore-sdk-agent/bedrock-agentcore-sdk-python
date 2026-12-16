@@ -627,6 +627,30 @@ async def test_close_stops_a_session_still_being_created(fake, driver):
     assert fake.clients[0].stopped and driver._state.sessions == {}
 
 
+async def test_session_created_during_a_slow_close_is_still_stopped(fake, driver, monkeypatch):
+    monkeypatch.setattr(browser_module, "CLEANUP_TIMEOUT_SECONDS", 1)
+    await driver.init_browser_session("other-session", "other")
+    fake.browsers[0].close.side_effect = hang  # close() gives up waiting for this one
+    connecting, release = threading.Event(), threading.Event()
+    connect = fake.playwright.chromium.connect_over_cdp.side_effect
+
+    async def slow_connect(url, headers=None):
+        connecting.set()
+        await asyncio.to_thread(release.wait, 5)
+        return await connect(url, headers)
+
+    fake.playwright.chromium.connect_over_cdp.side_effect = slow_connect
+    call = asyncio.ensure_future(driver.get_text())
+    assert await asyncio.to_thread(connecting.wait, 5)
+    closing = asyncio.ensure_future(asyncio.to_thread(driver.close))
+    await asyncio.sleep(0.2)
+    release.set()
+    await closing
+    with pytest.raises(RuntimeError, match="closed"):
+        await call
+    assert [c.stopped for c in fake.clients] == [True, True]
+
+
 async def test_cancelled_close_still_stops_the_session(fake, driver):
     await driver.get_text()
     entered, release = asyncio.Event(), asyncio.Event()

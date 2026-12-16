@@ -668,9 +668,7 @@ class _DriverState:
             sessions = list(self.sessions.values())
             self.sessions.clear()
             creating = list(self.creating.values())
-        for result in await asyncio.gather(*creating, return_exceptions=True):
-            if isinstance(result, _Session):
-                sessions.append(result)
+        await asyncio.gather(*creating, return_exceptions=True)  # their owners stop them
         for session in sessions:
             await _best_effort(f"close session {session.name}", session.close)
         playwright, self.playwright = self.playwright, None
@@ -834,7 +832,9 @@ class PlaywrightBrowser:
                 session = await task
             finally:
                 del state.creating[name]
-            if state.closing:  # close() took this session from `creating` and closes it
+            if self._state.closing:  # close() began during the creation; it may not wait for this session
+                await session.close()
+                await asyncio.to_thread(_stop_client, session)
                 raise RuntimeError("The browser tools have been closed")
             state.sessions[name] = session
             return session
