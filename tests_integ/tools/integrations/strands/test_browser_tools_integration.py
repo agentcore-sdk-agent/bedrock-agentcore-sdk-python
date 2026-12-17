@@ -45,6 +45,7 @@ def started(monkeypatch):
 
     monkeypatch.setattr(BrowserClient, "start", start)
     yield ids
+    assert ids, "no session was started"
     ready = _ready_session_ids()
     assert ready.isdisjoint(ids), f"sessions left running: {sorted(ready & set(ids))}"
 
@@ -116,10 +117,10 @@ async def _test_every_tool_directly(browser):
     urls = [e["url"] for e in captured["captures"]["https://example.com/*"]["requests"]]
     assert "https://example.com/" in urls
     _ok(await browser.network_intercept(action="stop", session_name=session))
-    assert "Example Domain" in _ok(await browser.get_text(session_name=session))["text"]
-    assert "Example Domain" in _ok(await browser.get_text(selector="h1", session_name=session))["text"]
-    assert "<h1>" in _ok(await browser.get_html(session_name=session))["html"]
-    _ok(await browser.get_html(selector="h1", session_name=session))
+    assert "documentation examples" in _ok(await browser.get_text(session_name=session))["text"]
+    assert "documentation examples" in _ok(await browser.get_text(selector="p", session_name=session))["text"]
+    assert "<p>" in _ok(await browser.get_html(session_name=session))["html"]
+    _ok(await browser.get_html(selector="p", session_name=session))
     assert _ok(await browser.evaluate(script="document.title", session_name=session))["result"] == nav["title"]
     _ok(await browser.execute_cdp(method="Runtime.evaluate", params={"expression": "1+1"}, session_name=session))
     _ok(await browser.screenshot(path="example.png", session_name=session))
@@ -172,6 +173,7 @@ async def _test_close_terminates_every_session(started, tmp_path):
     _ok(await browser.init_browser_session("integ-close-one", "a"))
     _ok(await browser.init_browser_session("integ-close-two", "b"))
     await browser.aclose()
+    assert len(started) == 2
     for session_id in started:
         assert _status(session_id) == "TERMINATED"
 
@@ -223,6 +225,6 @@ async def _test_busy_remote_page_times_out_then_recovers(started, tmp_path):
         _ok(await browser.navigate("https://example.com"))
         result = await browser.evaluate(script="while(true){}")
         assert result["content"][0]["text"].startswith("Error: evaluate timed out after 10 s")
-        assert "Example Domain" in _ok(await browser.get_text())["text"]
+        assert "documentation examples" in _ok(await browser.get_text())["text"]
     finally:
         await browser.aclose()

@@ -185,6 +185,12 @@ async def test_back_and_forward(make, server):
     assert (await driver.forward())["url"] == f"{server}/b"
 
 
+async def test_evaluate_wraps_a_return_with_a_trailing_comment(make, server):
+    driver = make()
+    await driver.navigate(f"{server}/a")
+    assert await driver.evaluate("return 7 // done") == {"result": 7, "truncated": False, "wrapped": True}
+
+
 async def test_polling_page_doesnt_settle(make, server):
     driver = make()
     assert (await driver.navigate(f"{server}/poll"))["settled"] is False
@@ -245,6 +251,19 @@ async def test_frozen_browser_drops_via_probe(make, server):
         client.signal(signal.SIGCONT)
 
 
+async def test_calls_on_a_stuck_same_site_tab_return_within_the_limit(make, server):
+    driver = make(action_timeout_seconds=2)
+    await driver.navigate(f"{server}/a")
+    await driver.evaluate("setTimeout(() => { while (true) {} }, 0); 1")
+    for call in (lambda: driver.navigate(f"{server}/b"), driver.get_text, driver.refresh, driver.get_html):
+        started = time.monotonic()
+        with pytest.raises(Exception):  # noqa: B017 - a timeout or a protocol error, never a hang
+            await call()
+        assert time.monotonic() - started < 2 + 15
+    await driver.new_tab("other")
+    assert (await driver.close_tab("main"))["closed_tab_id"] == "main"
+
+
 async def test_timed_out_click_is_never_performed(make, server):
     driver = make(action_timeout_seconds=1)
     await driver.navigate(f"{server}/late")
@@ -255,7 +274,7 @@ async def test_timed_out_click_is_never_performed(make, server):
     assert (await driver.evaluate("window.clicked"))["result"] is False
 
 
-async def test_screenshots(make, server, tmp_path):
+async def test_screenshots(make, server, tmp_path, monkeypatch):
     driver = make()
     await driver.navigate(f"{server}/a")
     png = Path((await driver.screenshot("a.png"))["path"])
@@ -264,8 +283,15 @@ async def test_screenshots(make, server, tmp_path):
     assert jpg.read_bytes()[:3] == b"\xff\xd8\xff"
     outside = tmp_path / "outside.png"
     outside.write_bytes(b"keep")
-    os.symlink(outside, tmp_path / "shots" / "swapped.png")
-    with pytest.raises(ValueError):
+    check = browser_module._inside
+
+    def swap_after_the_last_check(directory, path):
+        check(directory, path)
+        if sys._getframe(1).f_code.co_name == "_write_file":
+            os.symlink(outside, tmp_path / "shots" / "swapped.png")
+
+    monkeypatch.setattr(browser_module, "_inside", swap_after_the_last_check)
+    with pytest.raises(OSError):
         await driver.screenshot("swapped.png")
     assert outside.read_bytes() == b"keep"
 
@@ -279,13 +305,17 @@ async def test_network_intercept_xhr_and_redirects(make, server):
         "async () => { await fetch('/api/data', {method: 'POST', body: JSON.stringify({q: 1}),"
         " headers: {'Content-Type': 'application/json'}}); await fetch('/redirect'); return 1 }"
     )
-    await asyncio.sleep(0.5)
-    captures = (await driver.network_intercept("stop"))["captures"]
-    api = captures["*/api/*"]["requests"]
+    api, redirects = [], []
+    deadline = time.monotonic() + 10
+    while len(redirects) < 2 or not any(e["method"] == "POST" for e in api):
+        assert time.monotonic() < deadline, (api, redirects)
+        captures = (await driver.network_intercept("read"))["captures"]
+        api += captures["*/api/*"]["requests"]
+        redirects += captures["*/redirect*"]["requests"]
     post = next(e for e in api if e["method"] == "POST")
     assert post["request_body"] == '{"q":1}' and post["response_body"] == '{"posted": true}'
     assert post["tab_id"] == "main"
-    chain = [(e["url"].removeprefix(server), e["status"]) for e in captures["*/redirect*"]["requests"]]
+    chain = [(e["url"].removeprefix(server), e["status"]) for e in redirects]
     assert chain == [("/redirect", 302), ("/api/final", 200)]
 
 
@@ -293,8 +323,10 @@ async def test_busy_popup_freed_by_next_timeout(make, server):
     driver = make(action_timeout_seconds=3)
     await driver.navigate(f"{server}/a")
     await driver.evaluate(f"window.open('{server}/busy-later'); 1")
-    await asyncio.sleep(2)
-    tabs = (await driver.list_tabs())["tabs"]
+    deadline = time.monotonic() + 15
+    while (tabs := (await driver.list_tabs())["tabs"]).get("tab_2", {}).get("error") != "tab is unresponsive":
+        assert time.monotonic() < deadline, tabs
+        await asyncio.sleep(0.1)
     assert tabs["tab_2"] == {"url": f"{server}/busy-later", "active": False, "error": "tab is unresponsive"}
     with pytest.raises(RuntimeError, match="^evaluate timed out"):
         await driver.evaluate("new Promise(() => {})")

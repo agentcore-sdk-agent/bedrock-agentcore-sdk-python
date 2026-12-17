@@ -41,17 +41,16 @@ garbage-collected or the interpreter exits, with a warning.
 
 `SIGTERM`, `SIGKILL` and `os._exit()` end the process without that cleanup, so the AgentCore sessions
 keep running until their `session_timeout_seconds` (default 3600) runs out. For `SIGTERM`, install a
-handler that closes the tools:
+handler that exits normally, so the `with` block (or the exit-time cleanup) closes the tools:
 
 ```python
 import signal, sys
 
-def on_sigterm(signum, frame):
-    browser.close()
-    sys.exit(0)
-
-signal.signal(signal.SIGTERM, on_sigterm)
+signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(0))
 ```
+
+A second `Ctrl+C` (`SIGINT`) while `close()` is already waiting can interrupt it and leave a session
+running until its timeout.
 
 ### Sessions and tabs
 
@@ -67,8 +66,9 @@ can reorder calls before they reach the tools; if you have such hooks and order 
 `SequentialToolExecutor`.
 
 If a session's connection to the browser drops, the call that finds out returns an error and the
-session is closed. The next call without `session_name` starts a new default session; a named
-session has to be created again.
+session is closed. The next call without `session_name` starts a new default session. Calls on a
+named session that was closed or dropped return that error until you create it again with
+`init_browser_session`.
 
 The first tab is `main`. `new_tab` opens a tab and makes it active; pages the site opens (pop-ups)
 get ids like `tab_3` but don't become active. Page tools act on the active tab; use `list_tabs` and
@@ -81,6 +81,9 @@ get ids like `tab_3` but don't become active. Page tools act on the active tab; 
   session stay open. Session tools and `close_tab` aren't limited this way.
 - A pop-up whose script is already busy when it opens can't be interrupted, only closed with
   `close_tab`.
+- If `navigate`, `refresh` or `back` loads a same-site page in a tab whose script is spinning, the
+  browser can stop answering for that tab. Later calls on it time out (each still returns within the
+  limit plus 15 s) until you close it with `close_tab`.
 - `max_content_chars` (default 20,000, `None` for no limit) truncates text returned by `get_text`,
   `get_html`, `evaluate`, `execute_cdp` and `network_intercept`; results say `truncated: true` and
   the text ends with `... [truncated <n> chars]`.
@@ -118,6 +121,8 @@ Patterns match the whole URL, case-sensitively, including the query string: `*` 
 
 Each entry has the method, URL, resource type, status, content type, tab, start time, duration,
 failure, bodies and a `truncated` flag. Headers and WebSocket traffic aren't recorded, and
-service-worker requests have `tab_id: null`. URLs and bodies keep 2,000 characters, responses over
-1 MiB and binary bodies are summarised as `<text, N bytes>` / `<binary, N bytes>`, at most 200 entries
+service-worker requests have `tab_id: null`. URLs and bodies keep 2,000 characters. Text responses
+over 1 MiB, compressed responses over 64 KiB on the wire, responses of unknown size (e.g. from the
+cache, without `Content-Length`) and binary bodies are summarised as `<text, N bytes>`,
+`<text, compressed N bytes>`, `<text, size unknown>` and `<binary, N bytes>`. At most 200 entries
 are kept per pattern (older ones count in `dropped`), and up to 10 patterns can be active.

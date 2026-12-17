@@ -2,6 +2,7 @@
 
 import asyncio
 import concurrent.futures
+import importlib.util
 import os
 import re
 import secrets
@@ -20,7 +21,7 @@ from . import _limits
 from ._clients import ClientTracker, TrackedClient
 from ._loop import LoopThread
 from ._session import Session, Tab
-from ._util import CLOSED, background, best_effort, bounded, consume, logger, names, serialised, truncate
+from ._util import CLOSED, INSTALL_HINT, background, best_effort, bounded, consume, logger, names, serialised, truncate
 
 if TYPE_CHECKING:
     from playwright.async_api import Page, Playwright
@@ -173,6 +174,14 @@ def _navigation_error(url: str, error: Exception) -> Exception:
 # ---------------------------------------------------------------------------- core
 
 
+def _fail(future: "concurrent.futures.Future[Any]") -> None:
+    if not future.done():
+        try:
+            future.set_exception(RuntimeError(CLOSED))
+        except concurrent.futures.InvalidStateError:
+            pass
+
+
 class _Core:
     """Everything the driver owns. Holds no reference to the driver, so the driver can be collected."""
 
@@ -198,7 +207,7 @@ class _Core:
         self.registry: dict[str, Session] = {}
         self.registry_lock = threading.Lock()
         self.closed = False
-        self._submit_lock = threading.Lock()
+        self._submit_lock = threading.RLock()  # close() may run in a signal handler while call() holds it
         self._close_lock = threading.Lock()
         self._close_started = False
         self._close_done = threading.Event()
@@ -218,8 +227,15 @@ class _Core:
         with self._submit_lock:
             if self.closed:
                 raise RuntimeError(CLOSED)
-            future = asyncio.run_coroutine_threadsafe(self._run(tool, name, action, mode, limited), self.thread.loop())
+            coro = self._run(tool, name, action, mode, limited)
+            try:
+                future = asyncio.run_coroutine_threadsafe(coro, self.thread.loop())
+            except RuntimeError:  # the loop was closed by close() on this thread
+                coro.close()
+                raise RuntimeError(CLOSED) from None
             self._futures.add(future)
+        if self._close_done.is_set():  # close() ran on this thread (a signal handler) before the add
+            _fail(future)
         future.add_done_callback(self._futures.discard)
         return asyncio.wrap_future(future)
 
@@ -447,11 +463,7 @@ class _Core:
             event.wait(left())
         self.thread.stop(left())
         for future in list(self._futures):
-            if not future.done():
-                try:
-                    future.set_exception(RuntimeError(CLOSED))
-                except concurrent.futures.InvalidStateError:
-                    pass
+            _fail(future)
 
     async def _shutdown(self, deadline: float) -> None:
         def budget(step: float) -> float:
@@ -597,7 +609,7 @@ class _Core:
         except Exception as e:
             if "Illegal return statement" not in str(e):
                 raise
-            value = await page.evaluate(f"(function() {{ {script} }})()")
+            value = await page.evaluate("(function() {\n" + script + "\n})()")
             wrapped = True
         result = serialised(value, self.max_chars)
         if wrapped:
@@ -731,6 +743,8 @@ class PlaywrightBrowser:
         region = _check_options(
             region, session_timeout_seconds, start_options, max_content_chars, action_timeout_seconds
         )
+        if importlib.util.find_spec("playwright") is None:
+            raise ImportError(f"playwright is not installed. Run: {INSTALL_HINT}")
         self._core = _Core(
             region,
             identifier,

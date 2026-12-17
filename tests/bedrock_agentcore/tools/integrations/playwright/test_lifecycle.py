@@ -356,3 +356,48 @@ def test_cancelled_bounded_retrieves_the_task_exception():
 
     asyncio.run(main())
     assert "sentinel-7f3a" not in repr(reported)
+
+
+def _on_own_thread(fn):
+    errors = []
+
+    def run():
+        try:
+            fn()
+        except BaseException as e:  # noqa: BLE001
+            errors.append(e)
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(15)
+    assert not thread.is_alive(), "deadlocked"
+    return errors
+
+
+def test_close_from_a_signal_handler_while_call_holds_the_submit_lock(driver):
+    asyncio.run(driver.list_tabs())
+
+    def handler_runs_inside_call():
+        with driver._core._submit_lock:
+            driver.close()
+
+    assert _on_own_thread(handler_runs_inside_call) == []
+
+
+def test_call_interrupted_by_close_on_its_own_thread_fails_closed(driver):
+    asyncio.run(driver.list_tabs())
+    core = driver._core
+    loop = core.thread.loop
+
+    def close_then_loop():
+        core.thread.loop = loop
+        driver.close()
+        return loop()
+
+    core.thread.loop = close_then_loop
+
+    def call():
+        with pytest.raises(RuntimeError, match=CLOSED):
+            asyncio.run(asyncio.wait_for(driver.list_tabs(), 12))
+
+    assert _on_own_thread(call) == []

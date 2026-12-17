@@ -1,6 +1,5 @@
 """``BrowserTools``: Strands tools for AgentCore Browser."""
 
-import importlib.util
 import logging
 import os
 from typing import Any, Awaitable, Iterable, Optional, Union
@@ -409,10 +408,6 @@ class BrowserTools:
             screenshot_dir=screenshot_dir,
             action_timeout_seconds=action_timeout_seconds,
         )
-        if importlib.util.find_spec("playwright") is None:
-            raise ImportError(
-                "playwright is not installed. Run: pip install 'bedrock-agentcore[strands-agents-browser]'"
-            )
         self._driver = driver
         all_tools = _create_tools(driver)
         for t in all_tools:

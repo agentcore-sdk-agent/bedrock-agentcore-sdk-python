@@ -114,16 +114,15 @@ import importlib.util
 import bedrock_agentcore, bedrock_agentcore.tools
 assert "strands" not in sys.modules, "strands imported by the core packages"
 from bedrock_agentcore.tools.integrations.playwright import PlaywrightBrowser
-PlaywrightBrowser("us-west-2").close()
 from bedrock_agentcore.tools.integrations.strands import BrowserTools
 importlib.util.find_spec = lambda name, *a: None
-try:
-    BrowserTools("us-west-2")
-except ImportError as e:
-    print(e)
+for cls in (PlaywrightBrowser, BrowserTools):
+    try:
+        cls("us-west-2")
+    except ImportError as e:
+        print(e)
 """
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == (
-        "playwright is not installed. Run: pip install 'bedrock-agentcore[strands-agents-browser]'"
-    )
+    message = "playwright is not installed. Run: pip install 'bedrock-agentcore[strands-agents-browser]'"
+    assert result.stdout.splitlines() == [message, message]

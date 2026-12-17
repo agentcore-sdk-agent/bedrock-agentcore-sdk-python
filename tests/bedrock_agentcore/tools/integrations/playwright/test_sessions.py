@@ -361,6 +361,17 @@ async def test_main_reused_only_when_no_tabs_remain(driver, fake):
     assert list((await driver.list_tabs())["tabs"]) == ["main"]
 
 
+async def test_outside_page_doesnt_become_active_after_the_last_tab_closed(driver, fake):
+    await driver.list_tabs()
+    context = fake.browser.context
+    run_on(driver, context.pages[0].close)
+    run_on(driver, lambda: context.popup("https://popup"))
+    await driver.navigate("https://a")
+    tabs = (await driver.list_tabs())["tabs"]
+    assert tabs["main"]["active"] and tabs["main"]["url"] == "https://a"
+    assert tabs["tab_2"] == {"url": "https://popup", "active": False, "title": "Title"}
+
+
 async def test_interrupt_session_open_timeout_keeps_tab(driver, fake):
     async def hang(page):
         await asyncio.sleep(3)
@@ -553,14 +564,16 @@ async def test_cancellation_swallowed_still_returns(fake, tmp_path, monkeypatch)
     from bedrock_agentcore.tools.integrations.playwright.browser import PlaywrightBrowser
 
     driver = PlaywrightBrowser("us-west-2", screenshot_dir=tmp_path, action_timeout_seconds=0.2)
+    bound = 0.2 + _limits.CANCEL_SECONDS + _limits.INTERRUPT_SECONDS + 0.5
+    released = threading.Event()
     try:
         await driver.list_tabs()
 
-        async def stubborn(*_, **__):
-            deadline = time.monotonic() + 0.8
-            while time.monotonic() < deadline:
+        async def stubborn(*_, **__):  # outlasts the bound, so only the cancel-wait limit can return in time
+            deadline = time.monotonic() + bound + 2
+            while time.monotonic() < deadline and not released.is_set():
                 try:
-                    await asyncio.sleep(deadline - time.monotonic())
+                    await asyncio.sleep(0.05)
                 except asyncio.CancelledError:
                     pass
 
@@ -568,8 +581,9 @@ async def test_cancellation_swallowed_still_returns(fake, tmp_path, monkeypatch)
         started = time.monotonic()
         with pytest.raises(RuntimeError, match="timed out"):
             await driver.click("#a")
-        assert time.monotonic() - started < 0.2 + _limits.CANCEL_SECONDS + _limits.INTERRUPT_SECONDS + 0.5
+        assert time.monotonic() - started < bound
     finally:
+        released.set()
         driver.close()
 
 
@@ -889,23 +903,6 @@ async def test_close_tab_with_no_tabs(driver, fake):
     with pytest.raises(RuntimeError) as e:
         await driver.close_tab()
     assert str(e.value) == "No tab is open."
-
-
-async def test_active_falls_back_to_the_latest_tab(driver, fake):
-    await driver.list_tabs()
-    context = fake.browser.context
-    popup = run_on(driver, lambda: context.popup("https://popup"))
-    await driver.switch_tab("tab_2")
-    run_on(driver, lambda: context.popup("https://second"))
-    run_on(driver, lambda: _forget_quietly(driver, popup))
-    run_on(driver, lambda: setattr(driver._core.registry["default"], "active", None))
-    assert (await driver.get_html()) == {"html": "<html></html>", "truncated": False}
-    assert (await driver.list_browser_sessions())["sessions"][0]["active_tab_id"] == "tab_3"
-
-
-def _forget_quietly(driver, page):
-    session = driver._core.registry["default"]
-    session.forget(next(t for t in session.tabs.values() if t.page is page))
 
 
 async def test_probe_open_and_send_share_one_limit(fake, driver, monkeypatch):

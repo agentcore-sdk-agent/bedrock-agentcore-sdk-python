@@ -160,10 +160,8 @@ class Session:
         return tab
 
     def tab(self, tab_id: Optional[str]) -> Tab:
-        """The tab ``tab_id`` (default: the active tab, or the most recently registered one if none is)."""
+        """The tab ``tab_id`` (default: the active tab)."""
         if tab_id is None:
-            if self.active not in self.tabs and self.tabs:
-                self.active = max(self.tabs.values(), key=lambda t: t.seq).id
             if self.active is None:
                 raise RuntimeError("No tab is open.")
             tab_id = self.active
@@ -177,8 +175,8 @@ class Session:
         return [tab.id for tab in sorted(self.tabs.values(), key=lambda t: t.seq)]
 
     async def page_tab(self) -> Tab:
-        """The active tab for a page tool, opening a new ``main`` when no tabs remain."""
-        if not self.tabs:
+        """The active tab for a page tool, opening a new ``main`` when none is active."""
+        if self.active is None:
             await self.open_tab(MAIN)
         tab = self.tab(None)
         if tab.crashed:

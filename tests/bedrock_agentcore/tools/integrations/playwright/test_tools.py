@@ -1,11 +1,13 @@
 """Each driver action: payloads, validation, the §5 rules and the §5.1 / §7 messages."""
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
 
 from bedrock_agentcore.tools.integrations.playwright import _limits
+from bedrock_agentcore.tools.integrations.playwright import browser as browser_module
 from bedrock_agentcore.tools.integrations.playwright.browser import PlaywrightBrowser
 
 from .._harness import PlaywrightError, PlaywrightTimeoutError, locator_of
@@ -213,19 +215,21 @@ async def test_screenshot_checks_path_again_before_writing(driver, fake, tmp_pat
     assert not list((tmp_path / "outside").iterdir())
 
 
-async def test_screenshot_doesnt_follow_a_symlinked_file(driver, fake, tmp_path):
+async def test_screenshot_doesnt_follow_a_symlinked_file(driver, fake, tmp_path, monkeypatch):
     shots = tmp_path / "shots"
     shots.mkdir()
     target = tmp_path / "target.png"
     target.write_bytes(b"keep")
     await driver.list_tabs()
+    check = browser_module._inside
 
-    async def swap(**_):
-        os.symlink(target, shots / "x.png")
-        return b"img"
+    def swap_after_the_last_check(directory, path):
+        check(directory, path)
+        if sys._getframe(1).f_code.co_name == "_write_file":
+            os.symlink(target, shots / "x.png")
 
-    fake.page.screenshot.side_effect = swap
-    with pytest.raises((OSError, ValueError)):
+    monkeypatch.setattr(browser_module, "_inside", swap_after_the_last_check)
+    with pytest.raises(OSError):
         await driver.screenshot("x.png")
     assert target.read_bytes() == b"keep"
 
@@ -252,7 +256,7 @@ async def test_evaluate_value_arg_and_wrap(driver, fake):
 
     page.evaluate.side_effect = [PlaywrightError("SyntaxError: Illegal return statement"), 7]
     assert await driver.evaluate("return 7", "ignored") == {"result": 7, "truncated": False, "wrapped": True}
-    page.evaluate.assert_awaited_with("(function() { return 7 })()")
+    page.evaluate.assert_awaited_with("(function() {\nreturn 7\n})()")
 
 
 async def test_evaluate_other_errors_raise(driver, fake):
