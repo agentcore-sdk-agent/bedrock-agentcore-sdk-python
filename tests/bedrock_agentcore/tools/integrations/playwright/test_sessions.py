@@ -196,14 +196,24 @@ async def test_drop_found_at_turn_start_default(driver, fake):
     assert len(fake.clients) == 2
 
 
-async def test_drop_named_then_not_found(driver, fake):
+async def test_drop_named_is_remembered_until_init(driver, fake):
+    await driver.init_browser_session("x", session_name=NAME)
+    fake.browser.connected = False
+    for _ in range(2):
+        with pytest.raises(RuntimeError) as e:
+            await driver.list_tabs(session_name=NAME)
+        assert str(e.value) == DROPPED_NAMED
+    await driver.init_browser_session("x", session_name=NAME)
+    assert "main" in (await driver.list_tabs(session_name=NAME))["tabs"]
+
+
+async def test_init_on_a_dead_registered_session_gives_the_drop(driver, fake):
     await driver.init_browser_session("x", session_name=NAME)
     fake.browser.connected = False
     with pytest.raises(RuntimeError) as e:
-        await driver.list_tabs(session_name=NAME)
+        await driver.init_browser_session("x", session_name=NAME)
     assert str(e.value) == DROPPED_NAMED
-    with pytest.raises(RuntimeError, match="not found"):
-        await driver.list_tabs(session_name=NAME)
+    assert len(fake.clients) == 1
 
 
 async def test_drop_after_failure(driver, fake):
@@ -233,11 +243,13 @@ async def test_queued_calls_get_the_drop_and_background_close_doesnt_block(drive
     fake.browser.close_hook = lambda: close_gate.wait()
     first = asyncio.ensure_future(driver.click("#a"))
     await gate.reached_async()
-    queued = asyncio.ensure_future(driver.get_text())
-    await asyncio.sleep(0)  # let it submit
+    queued = [asyncio.ensure_future(driver.get_html()), asyncio.ensure_future(driver.list_tabs())]
+    await asyncio.sleep(0)  # let them submit
     gate.open()
-    results = await asyncio.gather(first, queued, return_exceptions=True)
-    assert [str(r) for r in results] == [DROPPED_DEFAULT, DROPPED_DEFAULT]
+    results = await asyncio.gather(first, *queued, return_exceptions=True)
+    assert str(results[0]) == DROPPED_DEFAULT
+    assert results[1]["html"] == "<html></html>" and "main" in results[2]["tabs"]
+    assert len(fake.clients) == 2  # the queued calls share one new default session
     close_gate.open()
 
 
@@ -681,7 +693,7 @@ async def test_cancelled_close_still_stops_the_client(driver, fake):
     await fake.stops_async()
 
 
-async def test_calls_queued_before_the_session_existed_get_the_drop(driver, fake):
+async def test_calls_queued_before_the_session_existed_get_a_new_one_after_a_drop(driver, fake):
     gate = Gate()
 
     async def drop(*_, **__):
@@ -709,8 +721,86 @@ async def test_calls_queued_before_the_session_existed_get_the_drop(driver, fake
     await gate.reached_async()
     gate.open()
     results = await asyncio.gather(clicking, waiting, return_exceptions=True)
-    assert [str(r) for r in results] == [DROPPED_DEFAULT, DROPPED_DEFAULT]
-    assert len(fake.clients) == 1  # the waiting call did not start a second session
+    assert str(results[0]) == DROPPED_DEFAULT
+    assert results[1]["html"] == "<html></html>"
+    assert len(fake.clients) == 2
+
+
+async def _issue_in_order(driver, gate, calls):
+    """Hold a slow first call at ``gate`` (if any) until the rest are submitted, in order."""
+    futures = [asyncio.ensure_future(call) for call in calls]
+    if gate is not None:
+        await gate.reached_async()
+        await asyncio.sleep(0)  # let the rest submit
+        gate.open()
+    return await asyncio.gather(*futures, return_exceptions=True)
+
+
+@pytest.mark.parametrize("held", [True, False])
+async def test_slow_close_init_navigate_uses_the_new_session(driver, fake, held):
+    await driver.init_browser_session("x", session_name=NAME)
+    gate = Gate() if held else None
+    if gate is not None:
+
+        async def slow(*_, **__):
+            await gate.wait()
+
+        fake.page.click.side_effect = slow
+    results = await _issue_in_order(
+        driver,
+        gate,
+        [
+            driver.click("#a", session_name=NAME),
+            driver.close_browser_session(session_name=NAME),
+            driver.init_browser_session("y", session_name=NAME),
+            driver.navigate("https://a/", session_name=NAME),
+        ],
+    )
+    assert not [r for r in results if isinstance(r, BaseException)], results
+    assert results[3]["url"] == "https://a/"
+    assert len(fake.clients) == 2
+
+
+def _hold(browser):
+    gate = Gate()
+
+    async def slow(*_, **__):
+        await gate.wait()
+
+    browser.context.pages[0].click.side_effect = slow
+    return gate
+
+
+@pytest.mark.parametrize("held", [True, False])
+async def test_close_then_navigate(driver, fake, held):
+    await driver.init_browser_session("x", session_name=NAME)
+    await driver.list_tabs()
+    named, default = fake.browsers
+    calls = [driver.close_browser_session(session_name=NAME), driver.navigate("https://a/", session_name=NAME)]
+    gate = _hold(named) if held else None
+    results = await _issue_in_order(driver, gate, ([driver.click("#a", session_name=NAME)] if held else []) + calls)
+    assert str(results[-1]) == f"Session '{NAME}' was closed."
+
+    calls = [driver.close_browser_session(), driver.navigate("https://a/")]
+    gate = _hold(default) if held else None
+    results = await _issue_in_order(driver, gate, ([driver.click("#a")] if held else []) + calls)
+    assert results[-1]["url"] == "https://a/"
+    assert len(fake.clients) == 3
+
+
+async def test_old_background_close_leaves_the_recreated_session(driver, fake):
+    await driver.init_browser_session("x", session_name=NAME)
+    close_gate = Gate()
+    fake.browser.close_hook = close_gate.wait
+    fake.browser.connected = False
+    with pytest.raises(RuntimeError, match="lost its connection"):
+        await driver.list_tabs(session_name=NAME)
+    await driver.init_browser_session("y", session_name=NAME)
+    close_gate.open()
+    await fake.stops_async()
+    assert (await driver.list_browser_sessions())["sessions"][0]["session_name"] == NAME
+    assert "main" in (await driver.list_tabs(session_name=NAME))["tabs"]
+    assert fake.clients[1].stops == 0
 
 
 async def test_queued_named_calls_after_a_queued_close(driver, fake):

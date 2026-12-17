@@ -41,7 +41,6 @@ class Session:
         self.probe: Optional["CDPSession"] = None
         self.tabs: dict[str, Tab] = {}
         self.active: Optional[str] = None
-        self.ended: Optional[str] = None  # "dropped" or "closed" once removed from the registry
         self.network: Recorder = None  # type: ignore[assignment]
         self._budget = budget
         self._used: set[str] = set()

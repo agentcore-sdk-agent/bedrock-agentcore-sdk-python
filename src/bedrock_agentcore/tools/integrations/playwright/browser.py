@@ -173,12 +173,6 @@ def _navigation_error(url: str, error: Exception) -> Exception:
 # ---------------------------------------------------------------------------- core
 
 
-class _Generation:
-    """The session a name refers to between two endings; calls keep the one current when they were submitted."""
-
-    session: Optional[Session] = None
-
-
 class _Core:
     """Everything the driver owns. Holds no reference to the driver, so the driver can be collected."""
 
@@ -212,7 +206,7 @@ class _Core:
         self._turns: dict[str, asyncio.Lock] = {}
         self._calls: set[asyncio.Task[Any]] = set()
         self._background: set[asyncio.Future[Any]] = set()
-        self._generations: dict[str, _Generation] = {}
+        self._ended: dict[str, str] = {}  # named session -> "closed" / "dropped", until init_browser_session
         self._playwright: Optional["asyncio.Future[Playwright]"] = None
 
     # ------------------------------------------------------------------ calls
@@ -236,10 +230,9 @@ class _Core:
         try:
             if self.closed:
                 raise RuntimeError(CLOSED)
-            generation = self._generations.setdefault(name, _Generation())
             turn = self._turns.setdefault(name, asyncio.Lock())
             async with turn:
-                return await self._in_turn(tool, name, generation.session, action, mode, limited)
+                return await self._in_turn(tool, name, action, mode, limited)
         except asyncio.CancelledError:
             if self.closed:
                 raise RuntimeError(CLOSED) from None
@@ -247,29 +240,31 @@ class _Core:
         finally:
             self._calls.discard(task)
 
-    async def _in_turn(
-        self, tool: str, name: str, seen: Optional[Session], action: Action, mode: str, limited: bool
-    ) -> Any:
+    async def _in_turn(self, tool: str, name: str, action: Action, mode: str, limited: bool) -> Any:
         if self.closed:
             raise RuntimeError(CLOSED)
         session = self.registry.get(name)
         if mode == "close":
+            if session is not None:
+                self._record(name, "closed")
             return await action(session)  # type: ignore[arg-type]
+        if session is not None and not session.browser.is_connected():
+            raise self._drop(session)
         if mode == "init":
             if session is not None:
                 raise RuntimeError(f"Session '{name}' already exists.")
-            return await action(session)  # type: ignore[arg-type]
-        if seen is not None and seen.ended is not None:
-            raise self._ended_error(seen)
+            result = await action(session)  # type: ignore[arg-type]
+            self._ended.pop(name, None)
+            return result
         if session is None:
+            if name in self._ended:
+                raise self._ended_error(name, self._ended[name])
             if name != DEFAULT_SESSION:
                 raise RuntimeError(
                     f"Session '{name}' not found. Open sessions: {names(self.registry)}. "
                     "Create it with init_browser_session."
                 )
             session = await self.create(DEFAULT_SESSION, "Default session")
-        elif not session.browser.is_connected():
-            raise self._drop(session)
         if not limited:
             try:
                 return await action(session)
@@ -325,32 +320,34 @@ class _Core:
 
     def _drop(self, session: Session) -> RuntimeError:
         """Remove a session whose connection dropped, close it in the background, and return its error."""
-        self._unregister(session, "dropped")
+        self._unregister(session)
+        self._record(session.name, "dropped")
         background(self._background, self.close_session(session))
-        return self._ended_error(session)
+        return self._ended_error(session.name, "dropped")
+
+    def _record(self, name: str, reason: str) -> None:
+        """Remember why a named session ended (§4.2); only ever called on the session's turn."""
+        if name != DEFAULT_SESSION:
+            self._ended[name] = reason
 
     @staticmethod
-    def _ended_error(session: Session) -> RuntimeError:
-        if session.ended == "closed":
-            return RuntimeError(f"Session '{session.name}' was closed.")
-        if session.name == DEFAULT_SESSION:
+    def _ended_error(name: str, reason: str) -> RuntimeError:
+        if reason == "closed":
+            return RuntimeError(f"Session '{name}' was closed.")
+        if name == DEFAULT_SESSION:
             return RuntimeError(
                 "Session 'default' lost its connection to the browser and was closed. "
                 "The next call starts a new default session."
             )
         return RuntimeError(
-            f"Session '{session.name}' lost its connection to the browser and was closed. "
+            f"Session '{name}' lost its connection to the browser and was closed. "
             "Create a new session with init_browser_session."
         )
 
-    def _unregister(self, session: Session, reason: str) -> None:
+    def _unregister(self, session: Session) -> None:
         with self.registry_lock:
             if self.registry.get(session.name) is session:
                 del self.registry[session.name]
-        if self._generations.get(session.name, _Generation()).session is session:
-            self._generations[session.name] = _Generation()
-        if session.ended is None:
-            session.ended = reason
 
     # ------------------------------------------------------------------ sessions
 
@@ -397,12 +394,11 @@ class _Core:
             raise
         with self.registry_lock:
             self.registry[name] = session
-        self._generations.setdefault(name, _Generation()).session = session
         return session
 
     async def close_session(self, session: Session) -> None:
         """Unregister, close the browser (5 s), then stop the client; each step best-effort."""
-        self._unregister(session, "closed")
+        self._unregister(session)
         session.discard()
         try:
             await best_effort("close the browser", session.browser.close(), _limits.CLOSE_SECONDS)
@@ -470,7 +466,6 @@ class _Core:
         with self.registry_lock:
             sessions, self.registry = list(self.registry.values()), {}
         for session in sessions:
-            session.ended = session.ended or "closed"
             session.discard()
         closes = [
             asyncio.ensure_future(best_effort("close the browser", s.browser.close(), _limits.CLOSE_SECONDS))
