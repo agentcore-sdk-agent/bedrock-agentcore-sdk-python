@@ -401,3 +401,72 @@ def test_call_interrupted_by_close_on_its_own_thread_fails_closed(driver):
             asyncio.run(asyncio.wait_for(driver.list_tabs(), 12))
 
     assert _on_own_thread(call) == []
+
+
+def test_close_on_the_calling_thread_right_after_submission_fails_the_call(driver, monkeypatch):
+    asyncio.run(driver.list_tabs())
+    submit = asyncio.run_coroutine_threadsafe
+    fired = []
+
+    def submit_then_close(coro, loop):
+        future = submit(coro, loop)
+        if not fired:
+            fired.append(1)
+            driver.close()
+        return future
+
+    monkeypatch.setattr(asyncio, "run_coroutine_threadsafe", submit_then_close)
+
+    def call():
+        with pytest.raises(RuntimeError, match=CLOSED):
+            asyncio.run(asyncio.wait_for(driver.list_tabs(), 12))
+
+    assert _on_own_thread(call) == []
+
+
+def test_close_while_the_loop_lock_is_held_on_the_same_thread(driver):
+    asyncio.run(driver.list_tabs())
+
+    def handler_runs_inside_loop():
+        with driver._core.thread._lock:
+            driver.close()
+
+    assert _on_own_thread(handler_runs_inside_loop) == []
+
+
+def test_nested_close_on_the_same_thread_doesnt_wait_for_itself(driver, monkeypatch):
+    asyncio.run(driver.list_tabs())
+    monkeypatch.setattr(_limits, "CLEANUP_SECONDS", 5.0)
+    core = driver._core
+    cleanup = core._cleanup
+    nested = []
+
+    def cleanup_interrupted_by_close():
+        started = time.monotonic()
+        driver.close()
+        nested.append(time.monotonic() - started)
+        cleanup()
+
+    core._cleanup = cleanup_interrupted_by_close
+    assert _on_own_thread(driver.close) == []
+    assert nested[0] < 1
+
+
+def test_close_on_the_calling_thread_before_the_loop_started(driver):
+    core = driver._core
+    start_loop = core.thread.loop
+
+    def close_then_start():
+        core.thread.loop = start_loop
+        driver.close()
+        return start_loop()
+
+    core.thread.loop = close_then_start
+
+    def call():
+        with pytest.raises(RuntimeError, match=CLOSED):
+            asyncio.run(driver.list_tabs())
+
+    assert _on_own_thread(call) == []
+    core.thread.thread.join(2)
+    assert not core.thread.thread.is_alive()
