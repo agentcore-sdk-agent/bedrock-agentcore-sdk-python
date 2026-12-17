@@ -344,7 +344,7 @@ async def test_popup_busy_at_open_can_be_closed(make, server):
     assert (await driver.close_tab("tab_2"))["closed_tab_id"] == "tab_2"
 
 
-@pytest.mark.parametrize("path", ["/frameset", "/big"])
+@pytest.mark.parametrize("path", ["/frameset", "/big"], ids=["frameset", "large-page"])
 async def test_get_text_is_fast(make, server, path):
     driver = make(max_content_chars=1000)
     await driver.navigate(f"{server}{path}")

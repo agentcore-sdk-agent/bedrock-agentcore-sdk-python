@@ -57,6 +57,7 @@ async def test_navigate_not_settled_and_no_response(driver, fake):
             "Certificate error when connecting to 'u'. The site's security certificate might be invalid.",
         ),
     ],
+    ids=["name-not-resolved", "connection-refused", "connection-timed-out", "ssl-protocol", "cert"],
 )
 async def test_navigation_errors(driver, fake, code, message):
     await driver.list_tabs()
@@ -184,7 +185,11 @@ async def test_screenshot_generated_and_given(driver, fake, tmp_path):
     assert (shots / "sub/dir/x.JPG").read_bytes() == b"\x89PNG\r\n\x1a\nfake"
 
 
-@pytest.mark.parametrize("path", ["/abs.png", "../x.png", "sub/../x.png", "x.gif", "x", "", "link/x.png"])
+@pytest.mark.parametrize(
+    "path",
+    ["/abs.png", "../x.png", "sub/../x.png", "x.gif", "x", "", "link/x.png"],
+    ids=["absolute", "parent", "inner-parent", "gif", "no-suffix", "empty", "symlinked-dir"],
+)
 async def test_screenshot_rejects_bad_paths(driver, fake, tmp_path, path):
     shots = tmp_path / "shots"
     shots.mkdir()
@@ -274,6 +279,7 @@ async def test_evaluate_other_errors_raise(driver, fake):
         ({"u": ("x",)}, "{'u': ('x',)}"),
         (float("nan"), "nan"),
     ],
+    ids=["json", "tuple", "nested-tuple", "nan"],
 )
 async def test_evaluate_serialisation(driver, fake, value, expected):
     await driver.list_tabs()
@@ -379,6 +385,26 @@ async def test_execute_cdp_detaches_on_error(driver, fake):
             lambda d: d.init_browser_session("d", session_name="abcdefghij\n"),
             "session_name must be 10-36 characters of lowercase letters, digits and hyphens.",
         ),
+    ],
+    ids=[
+        "navigate-empty-url",
+        "click-zero-timeout",
+        "click-bool-timeout",
+        "type-negative-delay",
+        "type-empty-selector",
+        "type-none-text",
+        "press-empty-key",
+        "evaluate-empty-script",
+        "new-tab-empty-id",
+        "new-tab-empty-url",
+        "switch-empty-id",
+        "set-cookies-empty",
+        "get-cookies-str",
+        "intercept-bad-action",
+        "cdp-list-params",
+        "session-uppercase",
+        "session-short",
+        "session-newline",
     ],
 )
 async def test_validation(driver, fake, call, message):

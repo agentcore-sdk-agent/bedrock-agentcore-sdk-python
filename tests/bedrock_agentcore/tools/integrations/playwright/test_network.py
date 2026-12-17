@@ -136,6 +136,7 @@ async def test_later_events_are_ignored(driver, net):
         ("https://h/?", "https://h/a", True),
         ("https://h/[ab]", "https://h/c", False),
     ],
+    ids=["api-any-host", "json-with-query", "site-prefix", "other-site", "case-sensitive", "single-char", "char-class"],
 )
 async def test_matching(driver, net, monkeypatch, pattern, url, matches):
     monkeypatch.setattr(os.path, "normcase", str.lower)
@@ -205,6 +206,7 @@ async def test_tab_closing_finalises(driver, net, fake):
         ("text/plain", b"", 2 * 1024 * 1024, f"<text, {2 * 1024 * 1024} bytes>"),
         (None, b"", 0, None),
     ],
+    ids=["json-utf8", "html-invalid-utf8", "vendor-json", "svg-xml", "binary", "text-over-limit", "no-type-no-body"],
 )
 async def test_response_bodies(driver, net, content_type, body, size, expected):
     await driver.network_intercept("start", "*", capture_bodies=True)
@@ -232,6 +234,17 @@ MIB = 1024 * 1024
         ({"content-length": "5"}, 0, b"hello", "hello"),
         ({"content-length": "70000", "content-encoding": "gzip"}, 0, None, "<text, compressed 70000 bytes>"),
     ],
+    ids=[
+        "plain-over-limit",
+        "identity-read",
+        "gzip-wire-over-limit",
+        "gzip-decoded-over-limit",
+        "br-small",
+        "cached-no-length",
+        "cached-length-over-limit",
+        "cached-length-small",
+        "cached-gzip-length-over-limit",
+    ],
 )
 async def test_text_response_size_limits(driver, net, headers, size, body, expected):
     await driver.network_intercept("start", "*", capture_bodies=True)
@@ -251,6 +264,7 @@ async def test_text_response_size_limits(driver, net, headers, size, body, expec
         ("application/octet-stream", b"12345", "<binary, 5 bytes>"),
         (None, None, None),
     ],
+    ids=["form", "binary", "none"],
 )
 async def test_request_bodies(driver, net, content_type, body, expected):
     await driver.network_intercept("start", "*", capture_bodies=True)
@@ -424,6 +438,7 @@ async def test_read_is_linear(driver, net, monkeypatch):
         (lambda d: d.network_intercept("read", "nope"), "Pattern 'nope' is not active. Active patterns: a*."),
         (lambda d: d.network_intercept("stop", "nope"), "Pattern 'nope' is not active. Active patterns: a*."),
     ],
+    ids=["read-inactive", "stop-inactive"],
 )
 async def test_errors(driver, net, call, message):
     await driver.network_intercept("start", "a*")
