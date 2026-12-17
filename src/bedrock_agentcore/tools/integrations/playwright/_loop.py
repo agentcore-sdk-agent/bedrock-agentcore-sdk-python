@@ -27,7 +27,7 @@ class LoopThread:
 
     def __init__(self) -> None:
         """Nothing starts until :meth:`loop` is first called."""
-        self._lock = threading.RLock()  # close() may run in a signal handler while loop() holds it
+        self._lock = threading.Lock()
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self.thread: Optional[threading.Thread] = None
 

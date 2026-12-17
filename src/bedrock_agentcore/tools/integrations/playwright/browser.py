@@ -174,14 +174,6 @@ def _navigation_error(url: str, error: Exception) -> Exception:
 # ---------------------------------------------------------------------------- core
 
 
-def _fail(future: "concurrent.futures.Future[Any]") -> None:
-    if not future.done():
-        try:
-            future.set_exception(RuntimeError(CLOSED))
-        except concurrent.futures.InvalidStateError:
-            pass
-
-
 class _Core:
     """Everything the driver owns. Holds no reference to the driver, so the driver can be collected."""
 
@@ -207,10 +199,9 @@ class _Core:
         self.registry: dict[str, Session] = {}
         self.registry_lock = threading.Lock()
         self.closed = False
-        self._submit_lock = threading.RLock()  # close() may run in a signal handler while call() holds it
-        self._close_lock = threading.RLock()
+        self._submit_lock = threading.Lock()
+        self._close_lock = threading.Lock()
         self._close_started = False
-        self._closer: Optional[int] = None
         self._close_done = threading.Event()
         self._futures: set[concurrent.futures.Future[Any]] = set()
         self._turns: dict[str, asyncio.Lock] = {}
@@ -228,16 +219,7 @@ class _Core:
         with self._submit_lock:
             if self.closed:
                 raise RuntimeError(CLOSED)
-            loop = self.thread.loop()
-            if self.closed:  # close() ran on this thread (a signal handler) meanwhile
-                self.thread.stop(_limits.LOOP_DRAIN_SECONDS)  # type: ignore[unreachable]
-                raise RuntimeError(CLOSED)
-            coro = self._run(tool, name, action, mode, limited)
-            try:
-                future = asyncio.run_coroutine_threadsafe(coro, loop)
-            except RuntimeError:  # the loop was closed by close() on this thread
-                coro.close()
-                raise RuntimeError(CLOSED) from None
+            future = asyncio.run_coroutine_threadsafe(self._run(tool, name, action, mode, limited), self.thread.loop())
             self._futures.add(future)
         future.add_done_callback(self._futures.discard)
         return asyncio.wrap_future(future)
@@ -430,10 +412,8 @@ class _Core:
         """Close everything within 10 s. Idempotent; a concurrent second call waits for the first."""
         with self._close_lock:
             first, self._close_started = not self._close_started, True
-            if first:
-                self._closer = threading.get_ident()
         if not first:
-            if not self.thread.on_thread() and self._closer != threading.get_ident():
+            if not self.thread.on_thread():
                 self._close_done.wait(_limits.CLEANUP_SECONDS)
             return
         with self._submit_lock:
@@ -468,7 +448,11 @@ class _Core:
             event.wait(left())
         self.thread.stop(left())
         for future in list(self._futures):
-            _fail(future)
+            if not future.done():
+                try:
+                    future.set_exception(RuntimeError(CLOSED))
+                except concurrent.futures.InvalidStateError:
+                    pass
 
     async def _shutdown(self, deadline: float) -> None:
         def budget(step: float) -> float:

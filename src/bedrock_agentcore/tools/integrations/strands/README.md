@@ -49,6 +49,9 @@ import signal, sys
 signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(0))
 ```
 
+Don't call `close()` from a signal handler. The handler runs on the thread it interrupted, which may be
+holding the tools' locks, so `close()` can hang. `sys.exit()` unwinds first and releases them.
+
 A second `Ctrl+C` (`SIGINT`) while `close()` is already waiting can interrupt it and leave a session
 running until its timeout.
 
