@@ -13,6 +13,7 @@ import pytest
 
 from bedrock_agentcore.tools.integrations.playwright import _limits
 from bedrock_agentcore.tools.integrations.playwright._loop import THREAD_NAME
+from bedrock_agentcore.tools.integrations.playwright._util import bounded
 from bedrock_agentcore.tools.integrations.playwright.browser import PlaywrightBrowser
 
 from .._harness import Gate, run_on
@@ -331,3 +332,27 @@ def test_stop_runs_inline_when_threads_cannot_start(fake, monkeypatch):
     monkeypatch.setattr(threading.Thread, "start", refuse)
     tracked.stop()
     assert tracked.done.is_set() and fake.clients[0].stops == 1
+
+
+def test_cancelled_bounded_retrieves_the_task_exception():
+    reported = []
+
+    async def main():
+        asyncio.get_running_loop().set_exception_handler(lambda _, context: reported.append(context))
+
+        async def fails_on_cancel():
+            try:
+                await asyncio.sleep(10)
+            except asyncio.CancelledError:
+                raise RuntimeError("sentinel-7f3a") from None
+
+        outer = asyncio.ensure_future(bounded(fails_on_cancel(), 5))
+        await asyncio.sleep(0.01)
+        outer.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await outer
+        await asyncio.sleep(0.01)
+        gc.collect()
+
+    asyncio.run(main())
+    assert "sentinel-7f3a" not in repr(reported)

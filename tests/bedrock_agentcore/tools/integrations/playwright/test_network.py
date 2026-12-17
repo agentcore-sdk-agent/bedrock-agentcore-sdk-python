@@ -50,8 +50,9 @@ class Net:
         self.emit("request", request)
         return request
 
-    def finish(self, request, status=200, content_type="application/json", body=b""):
+    def finish(self, request, status=200, content_type="application/json", body=b"", headers=None):
         response = make_response(status, content_type)
+        response.headers.update(headers or {})
         response.request = request
         if isinstance(body, Exception):
             response.body.side_effect = body
@@ -163,7 +164,7 @@ async def test_restart_updates_capture_bodies_and_keeps_buffer(driver, net):
     await driver.network_intercept("start", "*")
     net.finish(net.request("https://a/1"), body=b"{}")
     await driver.network_intercept("start", "*", capture_bodies=True)
-    net.finish(net.request("https://a/2"), body=b'{"a": 1}', content_type="application/json")
+    net.finish(net.request("https://a/2", size=8), body=b'{"a": 1}', content_type="application/json")
     await settle(driver)
     entries = (await driver.network_intercept("read"))["captures"]["*"]["requests"]
     assert [e["response_body"] for e in entries] == [None, '{"a": 1}']
@@ -215,6 +216,34 @@ async def test_response_bodies(driver, net, content_type, body, size, expected):
     assert entry["response_body"] == expected
 
 
+MIB = 1024 * 1024
+
+
+@pytest.mark.parametrize(
+    ("headers", "size", "body", "expected"),
+    [
+        ({}, MIB + 1, None, f"<text, {MIB + 1} bytes>"),
+        ({"content-encoding": "identity"}, 3, b"abc", "abc"),
+        ({"content-encoding": "gzip"}, 64 * 1024 + 1, None, f"<text, compressed {64 * 1024 + 1} bytes>"),
+        ({"content-encoding": "gzip"}, 100, b"x" * (MIB + 1), f"<text, {MIB + 1} bytes>"),
+        ({"content-encoding": "br"}, 100, b"small", "small"),
+        ({}, 0, None, "<text, size unknown>"),
+        ({"content-length": str(MIB + 1)}, 0, None, f"<text, {MIB + 1} bytes>"),
+        ({"content-length": "5"}, 0, b"hello", "hello"),
+        ({"content-length": "70000", "content-encoding": "gzip"}, 0, None, "<text, compressed 70000 bytes>"),
+    ],
+)
+async def test_text_response_size_limits(driver, net, headers, size, body, expected):
+    await driver.network_intercept("start", "*", capture_bodies=True)
+    request = net.request("https://a/1")
+    request.sizes.return_value = {"responseBodySize": size}
+    response = net.finish(request, content_type="text/plain", body=body or b"", headers=headers)
+    await settle(driver)
+    [entry] = (await driver.network_intercept("read"))["captures"]["*"]["requests"]
+    assert entry["response_body"] == expected
+    assert response.body.called == (body is not None)
+
+
 @pytest.mark.parametrize(
     ("content_type", "body", "expected"),
     [
@@ -258,6 +287,22 @@ async def test_body_read_limited(driver, net):
         assert time.monotonic() - started < 2
         await settle(driver)
     assert capture["requests"][0]["response_body"] is None
+
+
+async def test_duration_ends_at_requestfinished(driver, net):
+    await driver.network_intercept("start", "*", capture_bodies=True)
+    request = net.request("https://a/1")
+
+    async def slow():
+        await asyncio.sleep(0.1)  # within the harness's 0.15 s body limit
+        return {"responseBodySize": 2}
+
+    request.sizes.side_effect = slow
+    net.finish(request, body=b"{}")
+    while not (capture := (await driver.network_intercept("read"))["captures"]["*"])["requests"]:
+        await settle(driver)
+    assert capture["requests"][0]["response_body"] == "{}"
+    assert capture["requests"][0]["duration_ms"] < 100
 
 
 async def test_body_read_in_progress_while_stop_runs(driver, net):

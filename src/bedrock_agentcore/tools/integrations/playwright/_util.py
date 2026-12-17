@@ -66,6 +66,7 @@ async def bounded(aw: Awaitable[T], seconds: float) -> T:
         done, _ = await asyncio.wait({task}, timeout=seconds)
     except asyncio.CancelledError:
         task.cancel()
+        task.add_done_callback(consume)
         raise
     if not done:
         task.cancel()

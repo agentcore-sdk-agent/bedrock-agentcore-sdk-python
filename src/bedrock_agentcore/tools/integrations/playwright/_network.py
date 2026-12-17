@@ -19,6 +19,7 @@ MAX_PATTERNS = 10
 MAX_ENTRIES = 200
 FIELD_CHARS = 2000
 MAX_TEXT_BODY_BYTES = 1024 * 1024
+MAX_COMPRESSED_BODY_BYTES = 64 * 1024
 _REMEMBERED = 1000
 _TEXTUAL = ("application/json", "application/xml", "application/javascript", "application/x-www-form-urlencoded")
 _EVENTS = ("request", "response", "requestfinished", "requestfailed")
@@ -64,6 +65,7 @@ class _Pair:
     response: Optional["Response"] = None
     finishing: bool = False
     done: bool = False
+    ended: Optional[float] = None
 
 
 class Recorder:
@@ -249,6 +251,9 @@ class Recorder:
         pairs = [pair for pair in self._pairs.get(request, ()) if not pair.done]
         if not pairs:
             return
+        ended = time.monotonic()
+        for pair in pairs:
+            pair.ended = ended
         if any(pair.pattern.capture_bodies for pair in pairs):
             for pair in pairs:
                 pair.finishing = True
@@ -299,15 +304,27 @@ class Recorder:
     async def _response_body(request: "Request", response: Optional["Response"]) -> Optional[str]:
         if response is None:
             return None
-        mime = _mime(response.headers.get("content-type"))
-        size = (await request.sizes())["responseBodySize"]
+        headers = response.headers
+        mime = _mime(headers.get("content-type"))
+        size = (await request.sizes())["responseBodySize"]  # bytes on the wire; 0 for a cache hit
         if mime is None and not size:
             return None
         if not _textual(mime):
             return f"<binary, {size} bytes>"
-        if size > MAX_TEXT_BODY_BYTES:
+        if not size:
+            length = headers.get("content-length", "").strip()
+            if not length.isdigit():
+                return "<text, size unknown>"
+            size = int(length)
+        compressed = (headers.get("content-encoding") or "identity").strip().lower() != "identity"
+        if compressed and size > MAX_COMPRESSED_BODY_BYTES:
+            return f"<text, compressed {size} bytes>"
+        if not compressed and size > MAX_TEXT_BODY_BYTES:
             return f"<text, {size} bytes>"
-        return (await response.body()).decode("utf-8", errors="replace")
+        body = await response.body()
+        if len(body) > MAX_TEXT_BODY_BYTES:
+            return f"<text, {len(body)} bytes>"
+        return body.decode("utf-8", errors="replace")
 
     def _finalise(
         self,
@@ -342,7 +359,7 @@ class Recorder:
                 "content_type": response.headers.get("content-type") if response else None,
                 "tab_id": pair.tab_id,
                 "started_at": pair.started_at.isoformat(),
-                "duration_ms": int((time.monotonic() - pair.started) * 1000),
+                "duration_ms": int(((pair.ended or time.monotonic()) - pair.started) * 1000),
                 "failure": failure,
                 "request_body": request_body,
                 "response_body": response_body,
