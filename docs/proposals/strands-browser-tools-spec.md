@@ -108,7 +108,10 @@ with BrowserTools(region="us-west-2") as browser:
   to the loop before its first `await`, and the submitted coroutine takes the turn first
   (`asyncio.Lock` wakes waiters in FIFO order). `init_browser_session` takes the turn of the name it
   creates, so `init_browser_session("x")` then `navigate(session_name="x")` in one model response
-  works. Calls on different sessions MAY run in parallel. The README MUST say that async Strands
+  works. Calls on one session give the results they would give if run one at a time in that
+  order: each call looks up the session when its turn starts, not when it is issued. *Why:* a
+  snapshot taken at issue time makes `close(x)`, `init(x)`, `navigate(x)` fail when an earlier
+  call is slow. Calls on different sessions MAY run in parallel. The README MUST say that async Strands
   hooks that suspend can reorder calls before they reach the tool, and suggest
   `SequentialToolExecutor` then.
 - The registry lock guards only adding and removing entries; it is never held while a session is
@@ -140,11 +143,17 @@ with BrowserTools(region="us-west-2") as browser:
   client. Each step is best-effort (on failure or timeout: log a WARNING and continue).
   `close_browser_session` and `stop_session` take the session's turn first, wait for `stop()` at
   most 10 s, and succeed when the session doesn't exist (without creating it).
-- **Dropped connection (no reconnect).** At the start of each turn, and after an action fails or
-  times out, if `browser.is_connected()` is false: remove the session from the registry, close it in
-  the background (tracked by §4.5), and return the dropped-session error (§7). Calls already waiting
-  for that session's turn get the same error. Later calls get "not found", or a new default session.
-  The session is never replaced within the call that found the drop.
+- **Dropped connection (no reconnect).** At the start of each turn (every tool, including
+  `init_browser_session` and `close_browser_session`), and after an action fails or times out, if
+  `browser.is_connected()` is false: remove the session from the registry, close it in the
+  background (tracked by §4.5), and return the dropped-session error (§7). The session is never
+  replaced within the call that found the drop; later calls on `default`, including ones already
+  waiting, get a new default session.
+- **Ended named sessions.** When a named session is closed or dropped, record why (`closed` /
+  `dropped`) on the turn, never from the background close. A call that finds no session under that
+  name returns the closed or dropped error (§7) instead of "not found", until a successful
+  `init_browser_session` clears the record. The background close removes registry entries only by
+  identity, so it never touches a session re-created under the same name.
 - **Frozen connection.** A connection can stop answering while `is_connected()` stays true. The
   probe sends `Browser.getVersion` on the probe session, limited to 5 s; failure counts as a drop.
   It runs only as §4.4 step 3 says.
@@ -276,7 +285,7 @@ model omits (or passes as `None`) MUST NOT be passed to Playwright. Docstrings a
 | `get_text` | `selector` | selector: `locator(selector).first.inner_text(timeout=5000)`. None: the body's `innerText` sliced inside the page (no `body` → `documentElement.textContent`) | `{text, truncated}` |
 | `get_html` | `selector` | selector: `locator(selector).first.inner_html(timeout=5000)`. None: `page.content()` | `{html, truncated}` |
 | `screenshot` | `path`, `full_page=False` | see below | `{message: "Screenshot saved as <abs path>", path: <abs path>}` |
-| `evaluate` | `script`, `arg` | `page.evaluate(script[, arg])`; on `Illegal return statement`, retry once as `(function() { <script> })()` without `arg` and add `wrapped: true`. The result is the value if `json.dumps(value, allow_nan=False)` succeeds and it holds no tuples (Playwright returns `URL` as a tuple; walk iteratively, since cyclic JS objects come back as cyclic dicts); otherwise `repr()` | `{result, truncated}` (+ `wrapped`) |
+| `evaluate` | `script`, `arg` | `page.evaluate(script[, arg])`; on `Illegal return statement`, retry once as `"(function() {\n" + script + "\n})()"` (newlines, so a trailing `//` comment can't swallow the close) without `arg` and add `wrapped: true`. The result is the value if `json.dumps(value, allow_nan=False)` succeeds and it holds no tuples (Playwright returns `URL` as a tuple; walk iteratively, since cyclic JS objects come back as cyclic dicts); otherwise `repr()` | `{result, truncated}` (+ `wrapped`) |
 | `new_tab` | `tab_id`, `url` (each non-empty if given) | duplicate id → error; reserve id; `new_page()`; rename; make active; navigate as `navigate` if `url`. Navigation error → close the tab (5 s), restore the previous tab, return the error. Timeout → keep the tab active; the error ends with ` The new tab <id> was kept.` | `{tab_id, message: "Created tab <id> and made it active"}` + `navigate` fields if `url` |
 | `switch_tab` | `tab_id` | `bring_to_front()` (failure logged, not returned) | `{tab_id, url}` |
 | `close_tab` | `tab_id` (default: active) | last tab → error unless crashed; `page.close()` (5 s); remove the tab and pick the new active tab when it returns | `{closed_tab_id, active_tab_id}` |
@@ -339,9 +348,18 @@ Records requests passively from Playwright events; it never routes, pauses or ch
   `requestfinished` handler, 5 s each. Textual types (`text/*`, `application/json`,
   `application/xml`, `application/javascript`, `application/x-www-form-urlencoded`, `*+json`,
   `*+xml`; matched case-insensitively, parameters ignored) are decoded as UTF-8 with replacement;
-  a response over 1 MiB isn't read and gives `"<text, N bytes>"`. Other types give
+  response size limits below. Other types give
   `"<binary, N bytes>"` (request: `len(post_data_buffer)`; response: `sizes()["responseBodySize"]`,
   bytes on the wire) and aren't read. No body and no content type → `null`. Unreadable → `null`.
+- **Text response size limits:** `responseBodySize` is the size on the wire, but `body()` returns
+  the decoded body; a compressed response decodes to more, and a cache hit reports 0.
+  - Uncompressed (no `Content-Encoding`, or `identity`) with a non-zero size: over 1 MiB isn't
+    read and gives `"<text, N bytes>"`.
+  - Compressed: read only when the size on the wire is ≤ 64 KiB, then give `"<text, N bytes>"`
+    (N decoded) if the decoded body is over 1 MiB; otherwise don't read and give
+    `"<text, compressed N bytes>"`.
+  - Size 0 (e.g. from cache): use `Content-Length` and the rules above; without it, don't read and
+    give `"<text, size unknown>"`.
 - **Limits:** `url` and bodies keep 2,000 chars (§4.6 suffix, `truncated: true`). 200 entries per
   pattern; when full the oldest is evicted and counted in `dropped` (reset once returned). One
   budget of `max_content_chars` for the returned entries, counted as the sum of
@@ -350,8 +368,8 @@ Records requests passively from Playwright events; it never routes, pauses or ch
   to fit. `stop` discards what doesn't fit and adds it to `dropped`. Don't re-serialise the payload
   per entry.
 - **Errors:** missing or empty `pattern` on `start`; more than 10 active patterns (restarting an
-  active one is allowed); `read` / `stop` naming an inactive pattern. With nothing active, `read` /
-  `stop` return `{captures: {}}`.
+  active one is allowed); `read` / `stop` naming an inactive pattern, even when nothing is active.
+  With nothing active, `read` / `stop` without a pattern return `{captures: {}}`.
 - Closing a session discards its buffers.
 - The docstring and README MUST give the matching rules with examples `*/api/*`, `*.json*`,
   `https://example.com/*`, and say recording is passive and what isn't recorded.
@@ -367,11 +385,12 @@ Shown after `Error: ` (§4.6). Lists are comma-separated, in order of creation, 
 | invalid session name | `session_name must be 10-36 characters of lowercase letters, digits and hyphens.` |
 | dropped, named | `Session '<name>' lost its connection to the browser and was closed. Create a new session with init_browser_session.` |
 | dropped, default | `Session 'default' lost its connection to the browser and was closed. The next call starts a new default session.` |
-| closed while waiting | `Session '<name>' was closed.` |
+| closed (named) | `Session '<name>' was closed.` |
 | tools closed | `The browser tools have been closed.` |
 | timeout | `<tool> timed out after <n:g> s; the page may be unresponsive. Try close_tab or close_browser_session.` |
 | `close_tab` timeout | `close_tab timed out; the page may be unresponsive. Try close_browser_session.` |
 | unknown tab | `Tab '<id>' not found. Open tabs: <ids>.` |
+| `close_tab()` with no tabs open | `No tab is open.` |
 | duplicate tab | `Tab '<id>' already exists.` |
 | last tab | `Cannot close the last tab '<id>'. Use close_browser_session.` |
 | crashed tab | `Tab '<id>' crashed. Close it with close_tab.` |
@@ -420,7 +439,13 @@ Three tiers.
   in parallel (the registry lock isn't held during creation); a failed creation lets the next
   queued call retry; the package source has no `nest_asyncio`, `set_event_loop` or Playwright `_impl`
 - §4.2: creation steps and failure cleanup; close order and 5 s limit; drop found at turn start,
-  after a failure, and by queued calls; background close doesn't block the call; probe on a frozen
+  after a failure, and by queued calls; background close doesn't block the call; with call 1 held
+  at a barrier until the rest are queued: `[slow, close(x), init(x), navigate(x)]` navigates on the
+  new `x`, `[close(x), navigate(x)]` gives the closed error, `[close(), navigate()]` creates a new
+  default, `init(x)` on a dead registered `x` gives the dropped error, and a drop on `default`
+  with two queued calls gives one dropped error and exactly one new `BrowserClient.start`; the same
+  sequences without the barrier give the same results; an old `x`'s background close finishing
+  after `init(x)` leaves the new `x` registered with no record; probe on a frozen
   connection, including when the probe session failed to open at connect; `"default"` is the same
   session as `None`; `close_browser_session` on a missing name succeeds without creating it, on a
   dropped one succeeds and stops the client, and returns after 10 s when `stop()` hangs
