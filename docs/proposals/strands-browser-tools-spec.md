@@ -220,6 +220,11 @@ All fixed limits are module constants read at call time, so tests can shrink the
   Playwright (2 s); stop and join the loop thread. Returns within 10 s. Idempotent; a second
   concurrent call waits for the first. Before first use it does nothing. Calls afterwards return the
   closed error.
+- `close()` MUST NOT be called from a signal handler; the README says so. No code handles that
+  case (no re-entrant submit or loop locks, no same-thread re-checks). *Why:* a handler runs on the
+  thread it interrupted, which may hold the driver's locks; each fix for that case exposed a new
+  timing window. A handler that calls `sys.exit()` unwinds and releases them, then `with` or the
+  finalizer closes the tools.
 - If the driver is never closed, the same cleanup runs on garbage collection or at interpreter exit
   through `weakref.finalize`, once, logging one WARNING. On the loop thread it is scheduled, not
   awaited. Cleanup state lives in an object with no reference to the driver; nothing reachable from
@@ -262,7 +267,7 @@ All fixed limits are module constants read at call time, so tests can shrink the
   `playwright install` isn't needed: the browser is remote.
 - Layout: `src/bedrock_agentcore/tools/integrations/{playwright,strands}/` with `__init__.py` files;
   the split into modules is up to you. `strands/README.md` covers: install, usage, cleanup (SIGTERM,
-  SIGKILL and `os._exit` skip it; suggest a SIGTERM handler that calls `close()`), one `BrowserTools`
+  SIGKILL and `os._exit` skip it; suggest a SIGTERM handler that calls `sys.exit(0)`, never `close()`), one `BrowserTools`
   per user or conversation (sessions, cookies and logins are shared within an instance), sessions
   and tabs, the hook-ordering note (§4.1), stuck pop-ups (§4.3), `include` / `exclude`, limits,
   screenshots, and `network_intercept` (§6).
