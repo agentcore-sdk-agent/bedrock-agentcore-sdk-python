@@ -26,9 +26,10 @@ class TrackedClient:
     def start(self, **kwargs: Any) -> None:
         """Run ``client.start()`` (in a worker thread); stop the client here if it was abandoned meanwhile."""
         with self._lock:
-            if self._abandoned:
-                raise RuntimeError("The session was abandoned before it started.")
-            self._entered = True
+            refused = self._abandoned
+            self._entered = not refused
+        if refused:
+            raise RuntimeError("The session was abandoned before it started.")
         try:
             self.client.start(**kwargs)
         except BaseException:
@@ -66,8 +67,12 @@ class TrackedClient:
         loop = asyncio.get_running_loop()
         future = loop.create_future()
 
+        def resolve() -> None:
+            if not future.done():
+                future.set_result(None)
+
         def wake() -> None:
-            loop.call_soon_threadsafe(lambda: future.done() or future.set_result(None))
+            loop.call_soon_threadsafe(resolve)
 
         with self._lock:
             if self.done.is_set():

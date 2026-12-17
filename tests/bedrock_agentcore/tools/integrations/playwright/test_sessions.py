@@ -469,6 +469,28 @@ async def test_execute_cdp_and_new_tab_limited(fake, driver):
     assert str(e.value).startswith("execute_cdp timed out after 0.2 s")
 
 
+async def test_execute_cdp_timeout_doesnt_wait_for_detach(fake, driver, monkeypatch):
+    await driver.list_tabs()
+    short(driver, 0.2)
+    for limit in ("CANCEL_SECONDS", "CLOSE_SECONDS"):
+        monkeypatch.setattr(_limits, limit, 2.0)
+    gate = Gate()
+    fake.browser.context.cdp_hook = None
+    original = fake.browser.context.mock.new_cdp_session.side_effect
+
+    async def hanging(page):
+        cdp = await original(page)
+        cdp.send.side_effect = cdp.detach.side_effect = _hang(gate)
+        return cdp
+
+    fake.browser.context.mock.new_cdp_session.side_effect = hanging
+    started = time.monotonic()
+    with pytest.raises(RuntimeError, match="^execute_cdp timed out"):
+        await driver.execute_cdp("X.y")
+    assert time.monotonic() - started < 1.0
+    gate.open()
+
+
 async def test_new_tab_timeout_keeps_tab(fake, driver):
     await driver.list_tabs()
     short(driver, 0.5)

@@ -102,7 +102,7 @@ def _any_session_name(name: Any) -> str:
     if name is None:
         return DEFAULT_SESSION
     _text("session_name", name)
-    return name
+    return str(name)
 
 
 def _check_options(
@@ -486,8 +486,8 @@ class _Core:
         if closes:
             await asyncio.wait(closes, timeout=budget(_limits.CLOSE_SECONDS))
         self.clients.stop_all()
-        for task in list(self._background):
-            task.cancel()
+        for job in list(self._background):
+            job.cancel()
         starting = self._playwright
         if starting is not None:
             started = time.monotonic()
@@ -664,7 +664,10 @@ class _Core:
         out = {}
         for tab, (title, error) in zip(tabs, titles, strict=True):
             entry: dict[str, Any] = {"url": tab.page.url, "active": tab.id == session.active}
-            entry.update({"error": error} if error else {"title": title})
+            if error:
+                entry["error"] = error
+            else:
+                entry["title"] = title
             out[tab.id] = entry
         return {"tabs": out}
 
@@ -699,10 +702,19 @@ class _Core:
     async def execute_cdp(self, session: Session, method: str, params: Optional[dict[str, Any]]) -> dict[str, Any]:
         page = (await session.page_tab()).page
         cdp = await session.context.new_cdp_session(page)
+
+        def detach() -> Awaitable[bool]:
+            return best_effort("detach a CDP session", cdp.detach(), _limits.CLOSE_SECONDS)
+
         try:
             result = await cdp.send(method, params or {})
-        finally:
-            await best_effort("detach a CDP session", cdp.detach(), _limits.CLOSE_SECONDS)
+        except asyncio.CancelledError:  # a busy page may not answer; don't spend the cancel wait on it
+            session.later(detach())
+            raise
+        except Exception:
+            await detach()
+            raise
+        await detach()
         return serialised(result, self.max_chars)
 
 
@@ -822,7 +834,8 @@ class PlaywrightBrowser:
             await core.create(name, description)
             return {"session_name": name, "description": description}
 
-        return await core.call("init_browser_session", name, create, mode="init")
+        result: dict[str, Any] = await core.call("init_browser_session", name, create, mode="init")
+        return result
 
     async def list_browser_sessions(self) -> dict[str, Any]:
         """List the open sessions."""
@@ -852,7 +865,8 @@ class PlaywrightBrowser:
                 await session.client.stopped(_limits.STOP_WAIT_SECONDS)
             return {"message": f"Closed session {name}"}
 
-        return await core.call("close_browser_session", name, close, mode="close")
+        result: dict[str, Any] = await core.call("close_browser_session", name, close, mode="close")
+        return result
 
     # ------------------------------------------------------------------ page tools
 

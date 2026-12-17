@@ -107,7 +107,7 @@ class Recorder:
             self._patterns[pattern] = _Pattern(pattern, capture_bodies)
         if not self._subscribed:
             for event, handler in self._handlers.items():
-                self._context.on(event, handler)
+                self._context.on(event, handler)  # type: ignore[call-overload]  # overloads need literal names
             self._subscribed = True
         return {"pattern": pattern, "message": f"Recording requests matching {pattern}"}
 

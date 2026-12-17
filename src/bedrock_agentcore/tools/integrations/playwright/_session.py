@@ -3,7 +3,7 @@
 import asyncio
 import itertools
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Awaitable, Optional
 
 from . import _limits
 from ._clients import TrackedClient
@@ -196,6 +196,10 @@ class Session:
             if not task.cancelled() and task.exception() is not None:
                 logger.warning("Runtime.terminateExecution failed: %s", type(task.exception()).__name__)
         return not pending
+
+    def later(self, aw: Awaitable[Any]) -> None:
+        """Run ``aw`` in the background until it ends or the session is discarded."""
+        background(self._tasks, aw)
 
     def discard(self) -> None:
         """Stop network recording and background tasks."""
