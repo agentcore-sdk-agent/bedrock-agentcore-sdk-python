@@ -157,7 +157,9 @@ with BrowserTools(region="us-west-2") as browser:
 - **Frozen connection.** A connection can stop answering while `is_connected()` stays true. The
   probe sends `Browser.getVersion` on the probe session, limited to 5 s; failure counts as a drop.
   It runs only as §4.4 step 3 says.
-- `close_browser_session` on a dropped session closes it and succeeds.
+- `close_browser_session` on a dropped session closes it and succeeds. This includes a session
+  still registered whose browser is dead: close is exempt from the dropped error and records
+  `closed`.
 
 ### 4.3 Tabs
 
